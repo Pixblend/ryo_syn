@@ -1,0 +1,625 @@
+// v1 :: syn_mesh_plexus — the original ryo_syn scene, preserved as-is:
+// procedural (or loaded) sculpture with noise displacement, contour slices and point scan,
+// convex-hull envelope with red tension edges, plexus P / L, 2D slit-scan / spectral stretch post.
+import * as THREE from 'three';
+import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
+import { rand, randi, pick, clamp, fmtK, $ } from '../util.js';
+import { NOISE, buildBust } from '../shared.js';
+import { MESH_EXT, MESH_ACCEPT, loadMeshFiles, prepareMeshGeometry } from '../loaders/meshLoader.js';
+
+const MODE_NAMES = ['sculpt', 'scan', 'slice', 'mass'];
+
+export function createV1(core) {
+  // version params (persist across hot switches) — globals like glitch / invCh / camCut live in core.P
+  const VP = { pNum: 1500, minDist: .06, maxDist: .38, slitStretch: .72, deform: .075, mode: -1 };
+  const keep = { src: null, rot: 0, name: 'procedural bust' };   // a loaded model survives dispose()
+  let S = null, loading = false;
+  const clampDist = k => {
+    if (k === 'minDist' && VP.minDist > VP.maxDist - .02) VP.maxDist = Math.min(.9, VP.minDist + .02);
+    if (k === 'maxDist' && VP.maxDist < VP.minDist + .02) VP.minDist = Math.max(0, VP.maxDist - .02);
+    core.syncUI();
+  };
+  const mod = {
+    id: 'v1', name: 'syn_mesh_plexus', tag: 'syn_mesh', label: 'v1 :: syn_mesh_plexus',
+    params: VP, accept: MESH_EXT,
+    keys: 'M render mode · O rotate model',
+    ui: [
+      { t: 'sep', label: 'model  ryo_' },
+      { t: 'info', label: 'source', midId: 'mName', mid: () => keep.name, id: 'mVerts' },
+      { t: 'cycle', label: 'render', midId: 'modeNow', id: 'modeBtn', text: () => VP.mode < 0 ? 'auto' : 'lock', on: () => S && S.cycleMode() },
+      { t: 'range', key: 'deform', label: 'deform', min: 0, max: .25, step: .005, dec: 3 },
+      { t: 'buttons', items: [
+        { label: 'LOAD…', on: () => core.pickFiles(MESH_ACCEPT, f => mod.onDrop(f)) },
+        { label: 'ROT X 90°', on: () => S && S.rotateModel() },
+        { label: 'BUST', on: () => S && S.resetBust() },
+      ] },
+      { t: 'sep', label: 'plexus  P / L' },
+      { t: 'range', key: 'pNum', label: 'pNum', min: 100, max: 3000, step: 50, dec: 0 },
+      { t: 'range', key: 'minDist', label: 'minDist', min: 0, max: .4, step: .005, dec: 3, on: () => clampDist('minDist') },
+      { t: 'range', key: 'maxDist', label: 'maxDist', min: .05, max: .9, step: .005, dec: 3, on: () => clampDist('maxDist') },
+      { t: 'info', label: 'lNum', id: 'lNum', get: () => S ? S.lNum() : 0 },
+      { t: 'sep', label: 'post  slit-scan 2D' },
+      { t: 'range', key: 'slitStretch', label: 'slitScanStretch', min: 0, max: 1, step: .01, dec: 2 },
+    ],
+    init() { S = build(core, VP, keep, () => loading); },
+    update(t, a) { if (S) S.update(t, a); },
+    render(r, target) { if (S) S.render(r, target); },
+    resize(w, h, W, H, pr) { if (S) S.resize(w, h, W, H, pr); },
+    onTrig(e) { if (S) S.onTrig(e); },
+    onSeq(e) { if (S) S.onSeq(e); },
+    onDrone(e) { if (S) S.onDrone(e); },
+    onSection(e) { if (S) S.onSection(e); },
+    onKey(k) { if (S) S.onKey(k); },
+    cut() { if (S) S.cut(); },
+    async onDrop(files) {   // parsing is GPU-free: it survives a switch, the mesh is applied on the next init()
+      if (loading) return;
+      loading = true;
+      const t0 = performance.now();
+      try {
+        const r = await loadMeshFiles(files, { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) });
+        keep.src = r.src; keep.name = r.name; keep.rot = r.rot;
+        if (S) S.rebuildModel();
+        const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
+        core.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? 'cloud' : fmtK(t) + 't'} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+        core.dropUI(null);
+      } catch (err) {
+        console.error(err);
+        const m = String(err && err.message || err);
+        core.note('! load: ' + m); core.dropUI('busy', 'COULD NOT LOAD', m); setTimeout(() => core.dropUI(null), 2600);
+      }
+      loading = false;
+    },
+    dispose() { if (S) S.dispose(); S = null; },
+  };
+  return mod;
+}
+
+function build(core, VP, keep, isLoading) {
+  const P = core.P;
+  let PR = core.PR, time = 0, dt = 0;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, .05, 120);
+  const subject = new THREE.Group(); subject.position.y = .19; scene.add(subject);
+
+  const bust = buildBust();
+
+  const SU = {
+    uTime: { value: 0 }, uNoiseAmp: { value: .075 }, uPulse: { value: 0 },
+    uSliceAmt: { value: 0 }, uSliceSeed: { value: 0 }, uSliceFreq: { value: 24 },
+  };
+  const DISPLACE = /* glsl */`
+  uniform float uTime,uNoiseAmp,uPulse,uSliceAmt,uSliceSeed,uSliceFreq;
+  ${NOISE}
+  vec3 displaceP(vec3 p,vec3 n){
+    float t=uTime;
+    float a=snoise(p*1.25+vec3(0.0,t*0.09,t*0.04));
+    float b=snoise(p*3.6+vec3(t*0.17,0.0,-t*0.11))*0.42;
+    float c=snoise(p*10.5+vec3(0.0,t*0.7,0.0))*0.1;
+    float d=(a+b+c)*uNoiseAmp+uPulse*0.085*snoise(p*6.5+vec3(t*2.7));
+    vec3 q=p+n*d;
+    float band=floor((q.y+2.0)*uSliceFreq);
+    float on=step(h11(band*1.731+uSliceSeed),uSliceAmt*0.6);
+    q.x+=on*(h11(band*7.13+uSliceSeed*3.1)-0.5)*0.5;
+    q.z+=on*(h11(band*3.77+uSliceSeed*1.3)-0.5)*0.12;
+    return q;
+  }`;
+  const sculptMat = new THREE.ShaderMaterial({
+    uniforms: { ...SU, uSurf: { value: 1 }, uContour: { value: 1 }, uCFreq: { value: 26 } },
+    vertexShader: DISPLACE + /* glsl */`
+      varying vec3 vW; varying vec3 vL;
+      void main(){ vec3 q=displaceP(position,normal); vL=q; vec4 w=modelMatrix*vec4(q,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: /* glsl */`
+      uniform float uSurf,uContour,uCFreq,uPulse,uTime;
+      varying vec3 vW; varying vec3 vL;
+      void main(){
+        vec3 N=normalize(cross(dFdx(vW),dFdy(vW)));
+        vec3 V=normalize(cameraPosition-vW);
+        float rim=pow(1.0-abs(dot(N,V)),3.0);
+        float dif=abs(dot(N,normalize(vec3(0.5,0.8,0.35))));
+        float shade=uSurf*(0.025+0.09*dif*dif+0.38*rim);
+        float cy=vL.y*uCFreq-uTime*0.12; float f=fract(cy); float fw=fwidth(cy);
+        float line=1.0-smoothstep(0.0,fw*1.25,min(f,1.0-f));
+        float con=line*uContour*(0.22+0.55*rim+0.6*uPulse);
+        gl_FragColor=vec4(vec3(shade+con),1.0);
+      }`,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  const sculpt = new THREE.Mesh(bust.g, sculptMat); subject.add(sculpt);
+
+  const sculptPtsMat = new THREE.ShaderMaterial({
+    uniforms: { ...SU, uPts: { value: .25 }, uPx: { value: PR }, uPtSize: { value: 1 } },
+    vertexShader: DISPLACE + /* glsl */`
+      uniform float uPts,uPx,uPtSize; varying float vA;
+      void main(){
+        vec3 q=displaceP(position,normal)+normal*0.004;
+        vec4 mv=modelViewMatrix*vec4(q,1.0);
+        vec3 n=normalize(normalMatrix*normal);
+        float rim=1.0-abs(dot(n,normalize(-mv.xyz)));
+        vA=uPts*(0.16+0.84*rim*rim)*(1.0+uPulse*0.8);
+        gl_PointSize=uPx*uPtSize*(1.0+uPulse*0.6);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader: `varying float vA; void main(){ gl_FragColor=vec4(vec3(vA),1.0); }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const sculptPts = new THREE.Points(bust.g, sculptPtsMat); subject.add(sculptPts);
+
+  const MODES = [
+    { surf: 1.0, contour: 1.0, cfreq: 26, pts: .22 },   // sculpt
+    { surf: 0.0, contour: 0.0, cfreq: 26, pts: 1.0 },   // scan (point cloud)
+    { surf: .28, contour: 1.5, cfreq: 64, pts: .08 },   // slice (thin sections)
+    { surf: 1.15, contour: .14, cfreq: 12, pts: 0 },    // mass
+  ];
+  // the subject geometry currently fed to the ryo_ renderer (procedural bust or a dropped file)
+  const MODEL = { g: bust.g, isPts: false, sampler: new MeshSurfaceSampler(sculpt).build() };
+  let modeIdx = 0;
+  function setMode(i) {
+    modeIdx = i; const m = MODES[i];
+    sculptMat.uniforms.uSurf.value = m.surf; sculptMat.uniforms.uContour.value = m.contour; sculptMat.uniforms.uCFreq.value = m.cfreq;
+    const pts = MODEL.isPts ? Math.max(.8, m.pts) : m.pts;   // a point cloud has no surface: always show the points
+    sculptPtsMat.uniforms.uPts.value = pts; sculptPts.visible = pts > 0;
+    const el = document.getElementById('modeNow'); if (el) el.textContent = MODE_NAMES[i];
+  }
+  setMode(0);
+  const _sp = new THREE.Vector3(), _sn = new THREE.Vector3();
+  function sampleSurface() {   // area-weighted point + normal on the current subject
+    if (MODEL.sampler) { MODEL.sampler.sample(_sp, _sn); return [_sp.clone(), _sn.clone()]; }
+    const a = MODEL.g.attributes.position, b = MODEL.g.attributes.normal, i = (rand() * a.count) | 0;
+    return [new THREE.Vector3().fromBufferAttribute(a, i), new THREE.Vector3().fromBufferAttribute(b, i)];
+  }
+
+  /* ── 3b. Polyhedral envelope (convex hull, red tension edges) ─────── */
+  const MAX_HV = 160, MAX_HE = 480, MAX_HF = 320, N_CABLE = 12;
+  const RED = [1, .102, .102];
+  const Hull = {
+    verts: [], edges: [], faces: [], cables: [], flash: new Float32Array(MAX_HF), red: [], jit: new Float32Array(MAX_HV * 3),
+    linePos: new Float32Array(MAX_HE * 6), lineCol: new Float32Array(MAX_HE * 6),
+    fillPos: new Float32Array(MAX_HF * 9), fillFl: new Float32Array(MAX_HF * 3),
+    ptPos: new Float32Array(MAX_HV * 3), cabPos: new Float32Array(N_CABLE * 6),
+    env: 0, redEnv: 0,
+  };
+  {
+    const dyn = a => new THREE.BufferAttribute(a, a === Hull.fillFl ? 1 : 3).setUsage(THREE.DynamicDrawUsage);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', dyn(Hull.linePos)); lg.setAttribute('color', dyn(Hull.lineCol));
+    Hull.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', dyn(Hull.fillPos)); fg.setAttribute('aFlash', dyn(Hull.fillFl));
+    Hull.fill = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+      vertexShader: `attribute float aFlash; varying float vF; void main(){ vF=aFlash; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `varying float vF; void main(){ gl_FragColor=vec4(vec3(0.012+vF*0.5),1.0); }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', dyn(Hull.ptPos));
+    Hull.pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.5 * PR, sizeAttenuation: false }));
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', dyn(Hull.cabPos));
+    Hull.cab = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: new THREE.Color(...RED) }));
+    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) { o.frustumCulled = false; subject.add(o); }
+  }
+  Hull.build = function () {
+    const pts = [], src = [];
+    const n = 62 + randi(0, 42);
+    while (pts.length < n) {
+      const [s, nn] = sampleSurface();
+      const off = .08 + rand() ** 1.5 * .22 + (rand() < .07 ? .32 : 0);
+      pts.push(s.clone().addScaledVector(nn, off).add(new THREE.Vector3((rand() - .5) * .05, (rand() - .5) * .05, (rand() - .5) * .05)));
+      src.push(s);
+    }
+    const ch = new ConvexHull().setFromPoints(pts);
+    const which = new Map(pts.map((p, k) => [p, k])), vmap = new Map();
+    const verts = [], faces = [], emap = new Map();
+    const vid = p => { let id = vmap.get(p); if (id === undefined) { id = verts.length; vmap.set(p, id); verts.push({ p: p.clone(), s: src[which.get(p)] }); } return id; };
+    for (const f of ch.faces) {
+      const loop = []; let e = f.edge;
+      do { loop.push(vid(e.head().point)); e = e.next; } while (e !== f.edge && loop.length < 16);
+      for (let k = 1; k + 1 < loop.length; k++) faces.push([loop[0], loop[k], loop[k + 1]]);
+      for (let k = 0; k < loop.length; k++) {
+        const a = loop[k], b = loop[(k + 1) % loop.length], key = a < b ? a * 4096 + b : b * 4096 + a;
+        if (!emap.has(key)) emap.set(key, [Math.min(a, b), Math.max(a, b)]);
+      }
+    }
+    this.verts = verts.slice(0, MAX_HV); this.faces = faces.slice(0, MAX_HF);
+    this.edges = [...emap.values()].filter(([a, b]) => a < MAX_HV && b < MAX_HV).slice(0, MAX_HE);
+    // tension: a few long edges + a few random ones in red
+    const lens = this.edges.map(([a, b]) => verts[a].p.distanceTo(verts[b].p));
+    const thr = [...lens].sort((x, y) => y - x)[Math.min(5, lens.length - 1)];
+    this.red = this.edges.map((_, k) => lens[k] >= thr ? 1 : rand() < .05 ? 1 : 0);
+    this.cables = Array.from({ length: N_CABLE }, () => randi(0, this.verts.length - 1));
+    this.jit.fill(0); this.flash.fill(0);
+    this.lines.geometry.setDrawRange(0, this.edges.length * 2);
+    this.fill.geometry.setDrawRange(0, this.faces.length * 3);
+    this.pts.geometry.setDrawRange(0, this.verts.length);
+  };
+  Hull.update = function (dt) {
+    const V = this.verts, J = this.jit, dj = Math.exp(-dt / .18), df = Math.exp(-dt / .09);
+    this.env *= Math.exp(-dt / .2); this.redEnv *= Math.exp(-dt / .3);
+    for (let i = 0; i < V.length * 3; i++) J[i] *= dj;
+    const vx = i => V[i].p.x + J[i * 3], vy = i => V[i].p.y + J[i * 3 + 1], vz = i => V[i].p.z + J[i * 3 + 2];
+    for (let i = 0; i < V.length; i++) { this.ptPos[i * 3] = vx(i); this.ptPos[i * 3 + 1] = vy(i); this.ptPos[i * 3 + 2] = vz(i); }
+    const g = .3 + .45 * this.env, rr = .5 + .5 * this.redEnv;
+    this.edges.forEach(([a, b], k) => {
+      const o = k * 6, L = this.linePos, C = this.lineCol;
+      L[o] = vx(a); L[o + 1] = vy(a); L[o + 2] = vz(a); L[o + 3] = vx(b); L[o + 4] = vy(b); L[o + 5] = vz(b);
+      const c = this.red[k] ? [RED[0] * rr, RED[1] * rr, RED[2] * rr] : [g, g, g];
+      for (let m = 0; m < 2; m++) { C[o + m * 3] = c[0]; C[o + m * 3 + 1] = c[1]; C[o + m * 3 + 2] = c[2]; }
+    });
+    this.faces.forEach(([a, b, c], k) => {
+      const o = k * 9, F = this.fillPos; this.flash[k] *= df;
+      F[o] = vx(a); F[o + 1] = vy(a); F[o + 2] = vz(a); F[o + 3] = vx(b); F[o + 4] = vy(b); F[o + 5] = vz(b); F[o + 6] = vx(c); F[o + 7] = vy(c); F[o + 8] = vz(c);
+      this.fillFl[k * 3] = this.fillFl[k * 3 + 1] = this.fillFl[k * 3 + 2] = this.flash[k];
+    });
+    this.cables.forEach((v, k) => {
+      const o = k * 6, C = this.cabPos, s = V[v].s;
+      C[o] = vx(v); C[o + 1] = vy(v); C[o + 2] = vz(v); C[o + 3] = s.x; C[o + 4] = s.y; C[o + 5] = s.z;
+    });
+    this.cab.material.color.setRGB(RED[0] * rr, RED[1] * rr, RED[2] * rr);
+    for (const o of [this.lines, this.fill, this.pts, this.cab]) for (const k in o.geometry.attributes) o.geometry.attributes[k].needsUpdate = true;
+  };
+  Hull.hit = function (I) {
+    this.env = Math.max(this.env, I);
+    const n = 2 + ((I * 12) | 0);
+    for (let k = 0; k < n && this.faces.length; k++) this.flash[(rand() * this.faces.length) | 0] = .35 + .65 * I;
+  };
+  Hull.shake = function (A) {
+    for (let i = 0; i < this.verts.length; i++) if (rand() < .35) {
+      this.jit[i * 3] += (rand() - .5) * A * .14; this.jit[i * 3 + 1] += (rand() - .5) * A * .05; this.jit[i * 3 + 2] += (rand() - .5) * A * .14;
+    }
+  };
+  Hull.build();
+
+  /* ── 3c. Plexus P / L (style syn_) ─────────────────────────────────── */
+  const MAX_P = 3000, MAX_L = 60000, GB = 3.5, GMAX = 60;
+  const PL = {
+    pos: new Float32Array(MAX_P * 3),
+    r: new Float32Array(MAX_P), th: new Float32Array(MAX_P), w: new Float32Array(MAX_P),
+    y0: new Float32Array(MAX_P), ay: new Float32Array(MAX_P), fy: new Float32Array(MAX_P), ph: new Float32Array(MAX_P),
+    ci: new Float32Array(MAX_P), si: new Float32Array(MAX_P), ca: new Float32Array(MAX_P), sa: new Float32Array(MAX_P),
+    ox: new Float32Array(MAX_P), oy: new Float32Array(MAX_P), oz: new Float32Array(MAX_P), red: new Uint8Array(MAX_P),
+    cell: new Int32Array(MAX_P), sorted: new Int32Array(MAX_P),
+    cnt: new Int32Array(GMAX ** 3), start: new Int32Array(GMAX ** 3 + 1), cur: new Int32Array(GMAX ** 3),
+    lPos: new Float32Array(MAX_L * 6), lCol: new Float32Array(MAX_L * 6), lNum: 0,
+  };
+  {
+    const ringR = [1.25, 1.7, 2.25, 2.9], ringI = [.42, -.3, .18, -.55], ringA = [0, 1.2, 2.4, .7], ringW = [.11, -.08, .06, -.045];
+    const col = new Float32Array(MAX_P * 3), size = new Float32Array(MAX_P);
+    for (let i = 0; i < MAX_P; i++) {
+      const u = rand(); let r, inc, az, y0, ay, w;
+      if (u < .58) { r = .85 + Math.sqrt(rand()) * 1.9; inc = (rand() - .5) * .9; az = rand() * 6.283; y0 = (rand() - .5) * 1.9; ay = .05 + rand() * .15; w = (.06 + rand() * .22) * (rand() < .82 ? 1 : -1) / Math.sqrt(r); }
+      else if (u < .82) { r = .04 + rand() * .75; inc = (rand() - .5) * .4; az = rand() * 6.283; y0 = (rand() - .5) * 2; ay = .3 + rand() * .6; w = (.1 + rand() * .3) * (rand() < .5 ? 1 : -1); }
+      else { const k = i % 4; r = ringR[k] + (rand() - .5) * .03; inc = ringI[k]; az = ringA[k]; y0 = (rand() - .5) * .02; ay = .004; w = ringW[k]; }
+      PL.r[i] = r; PL.th[i] = rand() * 6.283; PL.w[i] = w; PL.y0[i] = y0; PL.ay[i] = ay; PL.fy[i] = .1 + rand() * .5; PL.ph[i] = rand() * 6.283;
+      PL.ci[i] = Math.cos(inc); PL.si[i] = Math.sin(inc); PL.ca[i] = Math.cos(az); PL.sa[i] = Math.sin(az);
+      PL.red[i] = rand() < .018 ? 1 : 0;
+      const c = PL.red[i] ? RED : [.92, .92, .92]; col.set(c, i * 3);
+      size[i] = PL.red[i] ? 2.2 : .8 + rand() * 1.1;
+    }
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(PL.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    pg.setAttribute('aCol', new THREE.BufferAttribute(col, 3)); pg.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    PL.pointsMat = new THREE.ShaderMaterial({
+      uniforms: { uPx: { value: PR }, uPulse: { value: 0 } },
+      vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uPx,uPulse; varying vec3 vC;
+        void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv;
+          gl_PointSize=max(1.0,aSize*uPx*(1.0+uPulse*1.2)*3.4/max(0.6,-mv.z)); vC=aCol; }`,
+      fragmentShader: `varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; if(dot(d,d)>0.25) discard; gl_FragColor=vec4(vC,1.0); }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    PL.points = new THREE.Points(pg, PL.pointsMat); PL.points.frustumCulled = false; scene.add(PL.points);
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.BufferAttribute(PL.lPos, 3).setUsage(THREE.DynamicDrawUsage));
+    lg.setAttribute('color', new THREE.BufferAttribute(PL.lCol, 3).setUsage(THREE.DynamicDrawUsage));
+    PL.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    PL.lines.frustumCulled = false; scene.add(PL.lines);
+  }
+  PL.kick = function (A, pan, radial) {
+    const N = VP.pNum, amp = .04 + .32 * A;
+    for (let i = 0; i < N; i++) {
+      this.ox[i] += (rand() - .5) * 2 * amp + pan * amp * .6;
+      this.oy[i] += (rand() - .5) * 2 * amp * .6;
+      this.oz[i] += (rand() - .5) * 2 * amp;
+      if (radial) { const p = this.pos, o = i * 3, l = Math.hypot(p[o], p[o + 2]) + 1e-3; this.ox[i] += p[o] / l * amp * 1.4; this.oz[i] += p[o + 2] / l * amp * 1.4; }
+    }
+  };
+  PL.update = function (dt, t, minD, maxD, quant, qs, bright) {
+    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt / .32);
+    for (let i = 0; i < N; i++) {
+      const th = (this.th[i] += this.w[i] * dt), r = this.r[i];
+      const lx = r * Math.cos(th), lz = r * Math.sin(th), ly = this.y0[i] + this.ay[i] * Math.sin(t * this.fy[i] + this.ph[i]);
+      const y1 = ly * this.ci[i] - lz * this.si[i], z1 = ly * this.si[i] + lz * this.ci[i];
+      let X = lx * this.ca[i] + z1 * this.sa[i], Y = y1, Z = -lx * this.sa[i] + z1 * this.ca[i];
+      this.ox[i] *= dec; this.oy[i] *= dec; this.oz[i] *= dec;
+      X += this.ox[i]; Y += this.oy[i]; Z += this.oz[i];
+      if (quant > .002) { X += (Math.round(X / qs) * qs - X) * quant; Y += (Math.round(Y / qs) * qs - Y) * quant; Z += (Math.round(Z / qs) * qs - Z) * quant; }
+      p[i * 3] = X; p[i * 3 + 1] = Y; p[i * 3 + 2] = Z;
+    }
+    this.points.geometry.setDrawRange(0, N);
+    const pa = this.points.geometry.attributes.position; pa.clearUpdateRanges(); pa.addUpdateRange(0, N * 3); pa.needsUpdate = true;
+
+    // uniform spatial grid (cell ≥ maxDist) → neighbours in 27 cells
+    const n = Math.max(1, Math.min(GMAX, Math.floor(2 * GB / Math.max(maxD, 1e-3)))), cs = 2 * GB / n, nn = n * n * n;
+    const cnt = this.cnt, st = this.start, cur = this.cur, cell = this.cell, sorted = this.sorted;
+    cnt.fill(0, 0, nn);
+    for (let i = 0; i < N; i++) {
+      const cx = clamp(((p[i * 3] + GB) / cs) | 0, 0, n - 1), cy = clamp(((p[i * 3 + 1] + GB) / cs) | 0, 0, n - 1), cz = clamp(((p[i * 3 + 2] + GB) / cs) | 0, 0, n - 1);
+      const c = cx + n * (cy + n * cz); cell[i] = c; cnt[c]++;
+    }
+    st[0] = 0; for (let c = 0; c < nn; c++) { st[c + 1] = st[c] + cnt[c]; cur[c] = st[c]; }
+    for (let i = 0; i < N; i++) sorted[cur[cell[i]]++] = i;
+
+    const min2 = minD * minD, max2 = maxD * maxD, span = Math.max(1e-4, maxD - minD);
+    const LP = this.lPos, LC = this.lCol; let L = 0;
+    outer: for (let i = 0; i < N; i++) {
+      const c = cell[i], cz = (c / (n * n)) | 0, cy = ((c - cz * n * n) / n) | 0, cx = c - n * (cy + n * cz);
+      const xi = p[i * 3], yi = p[i * 3 + 1], zi = p[i * 3 + 2], ri = this.red[i];
+      for (let dz = -1; dz <= 1; dz++) { const z = cz + dz; if (z < 0 || z >= n) continue;
+        for (let dy = -1; dy <= 1; dy++) { const y = cy + dy; if (y < 0 || y >= n) continue;
+          for (let dx = -1; dx <= 1; dx++) { const x = cx + dx; if (x < 0 || x >= n) continue;
+            const cc = x + n * (y + n * z);
+            for (let k = st[cc], e = st[cc + 1]; k < e; k++) {
+              const j = sorted[k]; if (j <= i) continue;
+              const ddx = p[j * 3] - xi, ddy = p[j * 3 + 1] - yi, ddz = p[j * 3 + 2] - zi, d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (d2 < min2 || d2 > max2) continue;
+              const a = (1 - (Math.sqrt(d2) - minD) / span) * bright, o = L * 6;
+              LP[o] = xi; LP[o + 1] = yi; LP[o + 2] = zi; LP[o + 3] = p[j * 3]; LP[o + 4] = p[j * 3 + 1]; LP[o + 5] = p[j * 3 + 2];
+              if (ri || this.red[j]) { LC[o] = LC[o + 3] = a; LC[o + 1] = LC[o + 2] = LC[o + 4] = LC[o + 5] = a * .1; }
+              else { LC[o] = LC[o + 1] = LC[o + 2] = LC[o + 3] = LC[o + 4] = LC[o + 5] = a * .62; }
+              if (++L >= MAX_L) break outer;
+            } } } }
+    }
+    this.lNum = L;
+    const g = this.lines.geometry; g.setDrawRange(0, L * 2);
+    for (const a of [g.attributes.position, g.attributes.color]) { a.clearUpdateRanges(); a.addUpdateRange(0, L * 6); a.needsUpdate = true; }
+  };
+
+  /* ── 3d. Camera: slow orbit + hard cuts ─────────────────────────────── */
+  const PRESETS = [
+    { r: 6.4, el: .10, fov: 32, ty: -.05, roll: 0 },
+    { r: 2.7, el: .06, fov: 26, ty: .58, roll: 0 },
+    { r: 5.6, el: 1.32, fov: 30, ty: 0, roll: 0 },
+    { r: 4.0, el: -.42, fov: 42, ty: .25, roll: 0 },
+    { r: 15, el: 0, fov: 12.5, ty: 0, roll: 0 },
+    { r: 4.6, el: 0, fov: 24, ty: .1, roll: 0 },
+    { r: 5.0, el: .28, fov: 36, ty: 0, roll: .32 },
+    { r: 3.3, el: -.12, fov: 30, ty: -.5, roll: -.18 },
+  ];
+  const CAM = { pre: PRESETS[0], th: .6, spd: .05, tCut: 0 };
+  function camCut(force) {
+    if (!force && time - CAM.tCut < .7) return;
+    let p; do p = pick(PRESETS); while (p === CAM.pre);
+    CAM.pre = p; CAM.th = rand() * Math.PI * 2; CAM.spd = (.03 + rand() * .07) * (rand() < .5 ? -1 : 1); CAM.tCut = time;
+    camera.fov = p.fov; camera.updateProjectionMatrix();
+    setMode(VP.mode >= 0 ? VP.mode : rand() < .5 ? modeIdx : randi(0, MODES.length - 1));
+  }
+  function updateCam(dt) {
+    const p = CAM.pre; CAM.th += CAM.spd * dt;
+    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)), ce = Math.cos(p.el);
+    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    camera.up.set(0, 1, 0); camera.lookAt(0, p.ty, 0); if (p.roll) camera.rotateZ(p.roll);
+  }
+  camera.fov = PRESETS[0].fov; camera.updateProjectionMatrix();
+
+  /* ════════════════════════════════════════════════════════════════════
+     4. POST-PROCESSING (temporal slit-scan, spectral stretch, stereo
+        fracture line, block glitch, strobe inversion)
+     ════════════════════════════════════════════════════════════════════ */
+  const rtOpt = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+  const rtScene = new THREE.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  let rtA = new THREE.WebGLRenderTarget(4, 4, rtOpt), rtB = new THREE.WebGLRenderTarget(4, 4, rtOpt);
+  const waveData = new Uint8Array(512 * 4).fill(128);
+  const waveTex = new THREE.DataTexture(waveData, 512, 1, THREE.RGBAFormat); waveTex.minFilter = waveTex.magFilter = THREE.LinearFilter; waveTex.needsUpdate = true;
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quadGeo = new THREE.PlaneGeometry(2, 2);
+  const QV = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
+  const mkPass = (uniforms, fs) => { const m = new THREE.ShaderMaterial({ uniforms, vertexShader: QV, fragmentShader: fs, depthTest: false, depthWrite: false }); const s = new THREE.Scene(), q = new THREE.Mesh(quadGeo, m); q.frustumCulled = false; s.add(q); return { m, s, u: m.uniforms }; };
+
+  // slit-scan: the present centre column is injected in the middle, the past flows out to the edges
+  const slit = mkPass({ tScene: { value: null }, tPrev: { value: null }, uSpeed: { value: .006 }, uSlitW: { value: .006 }, uSrc: { value: 0 }, uActive: { value: 0 } }, /* glsl */`
+    uniform sampler2D tScene,tPrev; uniform float uSpeed,uSlitW,uSrc,uActive; varying vec2 vUv;
+    void main(){
+      float dx=vUv.x-0.5;
+      vec4 cur=texture2D(tScene,vUv);
+      vec4 prev=texture2D(tPrev,vec2(0.5+dx-sign(dx)*uSpeed,vUv.y));
+      vec4 slitc=texture2D(tScene,vec2(0.5+dx*uSrc,vUv.y));
+      vec4 col=mix(prev,slitc,step(abs(dx),uSlitW));
+      gl_FragColor=mix(cur,col,uActive);
+    }`);
+
+  const post = mkPass({
+    tScene: { value: null }, tSlit: { value: null }, tWave: { value: waveTex }, uRes: { value: new THREE.Vector2(1, 1) },
+    uSlitMix: { value: 0 }, uStretch: { value: 0 }, uPan: { value: 0 }, uBandSeed: { value: 0 }, uBandDensity: { value: .6 },
+    uGlitch: { value: 0 }, uBlockSeed: { value: 0 }, uRGB: { value: 0 }, uFracture: { value: 0 }, uWaveAmp: { value: .085 },
+  }, /* glsl */`
+    uniform sampler2D tScene,tSlit,tWave; uniform vec2 uRes;
+    uniform float uSlitMix,uStretch,uPan,uBandSeed,uBandDensity,uGlitch,uBlockSeed,uRGB,uFracture,uWaveAmp;
+    varying vec2 vUv;
+    float h11(float n){return fract(sin(n)*43758.5453123);}
+    float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
+    void main(){
+      vec2 uv=vUv;
+      // block glitch: horizontally displaced rectangles
+      if(uGlitch>0.001){
+        vec2 grid=vec2(floor(mix(6.0,26.0,h11(uBlockSeed))),floor(mix(10.0,70.0,h11(uBlockSeed+1.3))));
+        vec2 cell=floor(uv*grid);
+        if(h21(cell+uBlockSeed)<uGlitch*0.16) uv.x+=(h21(cell*1.7+uBlockSeed*2.0)-0.5)*0.12*uGlitch;
+      }
+      // spectral stretch from the centre, in horizontal bands
+      float bands=floor(mix(12.0,110.0,h11(uBandSeed*3.1)));
+      float b=floor(uv.y*bands);
+      float on=step(h11(b*1.37+uBandSeed*11.7),uBandDensity);
+      float dx=uv.x-0.5; float side=dx<0.0?-1.0:1.0;
+      float sideW=mix(0.3,1.0,clamp(0.5+0.5*side*uPan,0.0,1.0));
+      float amt=clamp(uStretch*on*sideW*(0.55+0.45*h11(b*7.1+uBandSeed)),0.0,1.0);
+      vec2 suv=vec2(0.5+dx*(1.0-amt*0.993),uv.y);
+      float rs=uRGB*on*side;
+      vec3 sc=vec3(texture2D(tScene,suv+vec2(rs,0.0)).r,texture2D(tScene,suv).g,texture2D(tScene,suv-vec2(rs,0.0)).b);
+      vec3 sl=texture2D(tSlit,suv).rgb;
+      vec3 col=mix(sc,sl,uSlitMix*mix(0.6,1.0,on));
+      col*=mix(1.0,0.72+0.56*h11(b+2.2+uBandSeed),on*clamp(uStretch,0.0,1.0)*0.6);
+      // vertical fracture line = stereo waveform (L on the left, R on the right)
+      float px=(vUv.x-0.5)*uRes.x;
+      vec2 w=texture2D(tWave,vec2(vUv.y,0.5)).rg*2.0-1.0;
+      float ext=(px<0.0?abs(w.x):abs(w.y))*uWaveAmp*uRes.x;
+      float ap=abs(px);
+      float core=1.0-smoothstep(0.5,1.5,ap);
+      float fill=step(ap,ext)*0.16;
+      float edge=(1.0-smoothstep(0.0,1.25,abs(ap-ext)))*step(1.0,ext)*0.85;
+      col=mix(col,vec3(1.0),uFracture*max(core,max(fill,edge)));
+      // (black/white inversion and monochrome now live in the shared final pass of the core)
+      gl_FragColor=vec4(clamp(col,0.0,1.0),1.0);
+    }`);
+
+
+  function resize(w, h, W, H, pr) {
+    PR = pr;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    rtScene.setSize(W, H); rtA.setSize(W, H); rtB.setSize(W, H);
+    post.u.uRes.value.set(W, H);
+    sculptPtsMat.uniforms.uPx.value = PR; PL.pointsMat.uniforms.uPx.value = PR; Hull.pts.material.size = 2.5 * PR;
+  }
+
+  /* ── audio → visual coupling ─────────────────────────────────────── */
+  const fx = {
+    pulse: 0, seqEnv: 0, streamEnv: 0, slitEnv: 0, slitUntil: 0, distBoost: 0, quant: 0, qs: .25, slice: 0,
+    bandSeed: 0, bandDensity: .6, blockSeed: 0, pan: 0, src: 0,
+  };
+  function onTrig(e) {
+    const I = e.intensity, G = P.glitch;
+    fx.pulse = Math.max(fx.pulse, I);
+    fx.distBoost = Math.max(fx.distBoost, I * (.35 + .65 * G));
+    PL.kick(I * (.25 + .75 * G), e.pan, !!e.accent);
+    Hull.hit(I);
+    if (e.accent) {
+      if (P.strobe) core.strobe(randi(1, 3));
+      if (P.camCut) camCut(true);
+      Hull.build(); Hull.hit(1);
+      fx.slice = Math.max(fx.slice, .9 * G); SU.uSliceSeed.value = rand() * 100; SU.uSliceFreq.value = pick([8, 14, 24]);
+    } else {
+      if (e.src === 'sub' && I > .78 && P.strobe && rand() < .3) core.strobe(1);
+      if (e.src === 'sub' && P.camCut && rand() < .07) camCut();
+    }
+  }
+  function onSeq(e) {
+    fx.bandSeed = rand() * 1000;
+    if (e.stream) { fx.streamEnv = 1; fx.pan = e.pan; return; }
+    const G = P.glitch;
+    fx.seqEnv = Math.max(fx.seqEnv, e.intensity);
+    fx.slitUntil = time + Math.max(.05, e.gap * 1.8);
+    if (e.idx === 0) {
+      fx.src = pick([0, 0, .05, 1]); fx.bandDensity = .3 + rand() * .62; fx.qs = pick([.16, .22, .3, .45]);
+      SU.uSliceFreq.value = pick([10, 18, 32, 64]);
+    }
+    fx.blockSeed = rand() * 1000; fx.pan = e.pan;
+    fx.quant = Math.max(fx.quant, Math.min(1, e.intensity * 1.25) * G);
+    fx.slice = Math.max(fx.slice, e.intensity * G); SU.uSliceSeed.value = rand() * 100;
+    PL.kick(e.intensity * G * .3, e.pan, false);
+    Hull.shake(e.intensity * G);
+  }
+  function onDrone(e) { Hull.redEnv = 1; Hull.shake(.25 + (e.len || 0) * 2); }
+  function onSection() { if (P.camCut && core.engine.bar > 1) camCut(true); }
+
+  /* ── model: procedural bust or a dropped file ────────────────────── */
+  function applyModel(g, isPts) {
+    const old = MODEL.g;
+    MODEL.g = g; MODEL.isPts = isPts;
+    sculpt.geometry = g; sculptPts.geometry = g; sculpt.visible = !isPts;
+    if (old !== bust.g && old !== g) old.dispose();
+    MODEL.sampler = isPts ? null : new MeshSurfaceSampler(sculpt).build();
+    sculptPtsMat.uniforms.uPtSize.value = isPts ? 1.6 : 1;
+    setMode(isPts && VP.mode < 0 ? 1 : modeIdx);
+    Hull.build(); Hull.hit(1);
+    if (P.strobe) core.strobe(1);
+    labels();
+  }
+  function labels() {
+    $('mName').textContent = keep.name; $('mName').title = keep.name;
+    $('mVerts').textContent = fmtK(MODEL.g.attributes.position.count);
+    $('modeBtn').textContent = VP.mode < 0 ? 'auto' : 'lock';
+    $('modeBtn').setAttribute('aria-pressed', VP.mode >= 0);
+  }
+  function rebuildModel() {
+    if (!keep.src) return;
+    const { g, isPts } = prepareMeshGeometry(keep.src, keep.rot);
+    applyModel(g, isPts);
+  }
+  function rotateModel() {
+    if (!keep.src || isLoading()) { core.note('/model  rotate applies to a loaded file'); return; }
+    keep.rot = (keep.rot + 1) % 4; rebuildModel(); core.note(`/model  rotX ${keep.rot * 90}°`);
+  }
+  function resetBust() {
+    keep.src = null; keep.name = 'procedural bust';
+    if (MODEL.g !== bust.g) applyModel(bust.g, false); else labels();
+    core.note('/model  procedural bust');
+  }
+  function cycleMode() {
+    VP.mode = VP.mode >= MODES.length - 1 ? -1 : VP.mode + 1;
+    setMode(VP.mode < 0 ? modeIdx : VP.mode);
+    labels();
+  }
+  function onKey(k) {
+    if (k === 'c') camCut(true);
+    else if (k === 'm') cycleMode();
+    else if (k === 'o') rotateModel();
+  }
+
+  /* ── per frame ───────────────────────────────────────────────────── */
+  function update(t, a) {
+    dt = a.dt; time = t;
+    if (a.hasWave) {   // live stereo waveform → fracture line texture
+      const L = a.waveL, Rr = a.waveR;
+      for (let i = 0; i < 512; i++) { waveData[i * 4] = L[i * 2]; waveData[i * 4 + 1] = Rr[i * 2]; }
+      waveTex.needsUpdate = true;
+    }
+    const e = s => Math.exp(-dt / s);
+    fx.pulse *= e(.2); fx.seqEnv *= e(.12); fx.streamEnv *= e(.09); fx.distBoost *= e(.16); fx.quant *= e(.14); fx.slice *= e(.1);
+    const slitT = (time < fx.slitUntil || core.keys.S) ? 1 : 0;
+    fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(.09);
+
+    // sculpture
+    SU.uTime.value = time; SU.uPulse.value = fx.pulse; SU.uSliceAmt.value = fx.slice; SU.uNoiseAmp.value = VP.deform * (1 + fx.pulse * .4);
+    subject.rotation.y += dt * .06;
+    const sc = 1 + .025 * fx.pulse; Hull.lines.scale.setScalar(sc); Hull.fill.scale.setScalar(sc); Hull.pts.scale.setScalar(sc);
+
+    // plexus
+    const minD = VP.minDist * (1 - .6 * fx.distBoost), maxD = VP.maxDist * (1 + .9 * fx.distBoost);
+    PL.update(dt, time, minD, maxD, fx.quant, fx.qs, .55 + .45 * fx.distBoost);
+    PL.pointsMat.uniforms.uPulse.value = fx.pulse;
+    Hull.update(dt);
+    updateCam(dt);
+  }
+  function render(renderer, target) {
+    renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
+
+    const held = core.keys.S, slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    slit.u.tScene.value = rtScene.texture; slit.u.tPrev.value = rtA.texture;
+    slit.u.uSpeed.value = (.003 + .012 * VP.slitStretch) * dt * 60;
+    slit.u.uSlitW.value = Math.max(slit.u.uSpeed.value * 1.05, 1.5 / W);
+    slit.u.uSrc.value = held ? 0 : fx.src; slit.u.uActive.value = slitOn > .01 ? 1 : 0;
+    renderer.setRenderTarget(rtB); renderer.render(slit.s, quadCam);
+    [rtA, rtB] = [rtB, rtA];
+
+    const U = post.u;
+    U.tScene.value = rtScene.texture; U.tSlit.value = rtA.texture;
+    const streamOnly = fx.streamEnv > slitOn;
+    U.uSlitMix.value = slitOn * (held ? 1 : .9);
+    U.uStretch.value = Math.max(slitOn * VP.slitStretch * (held ? 1 : .55 + .45 * fx.seqEnv), fx.streamEnv * VP.slitStretch * .45);
+    U.uBandDensity.value = streamOnly ? .14 : held ? .85 : fx.bandDensity;
+    U.uPan.value = held ? 0 : fx.pan; U.uBandSeed.value = fx.bandSeed; U.uBlockSeed.value = fx.blockSeed;
+    U.uFracture.value = Math.max(slitOn, fx.streamEnv * .6);
+    U.uGlitch.value = P.glitch * Math.max(fx.seqEnv * .9, fx.pulse * .2);
+    U.uRGB.value = P.glitch * fx.seqEnv * .0035;
+    renderer.setRenderTarget(target); renderer.render(post.s, quadCam);
+  }
+  function dispose() {
+    scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    bust.g.dispose(); MODEL.g.dispose();
+    rtScene.dispose(); rtA.dispose(); rtB.dispose(); waveTex.dispose();
+    slit.m.dispose(); post.m.dispose(); quadGeo.dispose();
+  }
+
+  // initial state: lock the render mode if the user locked it, re-apply a model loaded earlier
+  setMode(VP.mode >= 0 ? VP.mode : 0);
+  if (keep.src) rebuildModel(); else labels();
+
+  return {
+    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, rebuildModel, rotateModel, resetBust, cycleMode,
+    cut: () => camCut(true), lNum: () => PL.lNum, dispose,
+  };
+}
