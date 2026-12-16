@@ -1,6 +1,6 @@
 # ryo_syn
 
-**v3.1** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
+**v3.2** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
 
 ## ▶ [Launch ryo_syn](https://pixblend.github.io/ryo_syn/)
 
@@ -10,7 +10,7 @@ Every push to `main` republishes the page (`.github/workflows/pages.yml`). It ne
 
 | Version | What it is |
 | --- | --- |
-| **`v1 :: syn_mesh_plexus`** | The original scene, kept as-is. A procedural or loaded sculpture with noise displacement, contour slices and a point scan, a convex-hull envelope with red tension edges, the plexus P / L, and a 2D slit-scan with spectral stretch. |
+| **`v1 :: syn_mesh_plexus`** | The original scene, kept as-is. A procedural or loaded sculpture with noise displacement, contour slices and a point scan, a convex-hull envelope with red tension edges, the plexus P / L, and a 2D slit-scan with spectral stretch. Drop an **image** and it becomes a point cloud drawn from its brightness, shown over the photo in grayscale with the plexus laid on it (*mod.1 :: syn_* style). |
 | **`v2 :: ryo_gaussian_splat`** | A 3D Gaussian Splatting renderer whose splat tensors react to the sound. `/seq` bursts stretch the splats along X or Z (anisotropic 3D slit-scan), `/trig` impacts contract them into fine points, plane waves slice the volume into negative slabs, and a `ryo_` overlay draws 150 tension lines with a few red edges. |
 | **`v3 :: topo_lab`** | A pipeline lab: point generators **A** × link algorithms **B**, chosen by hand or through the presets LiDAR_Surface, Depth_Scan and Curl_Advection. **A.1** Poisson-disk sampling of a mesh surface (drop an .obj/.glb/.ply/.stl) · **A.2** depth-map projection (the bust's own depth render, or drop a png/jpg as a luma depth map) · **A.3** Lorenz / Halvorsen / Thomas attractors (RK4, fading trail) · **A.4** curl-noise advection, particles born on the mesh surface. **B.1** k-nearest links (spatial hash grid) · **B.2** convex hull carved concave by `hull_alpha`, longest edges in red · **B.3** Kruskal minimum spanning tree with a red pulse from the roots. `/trig` kicks the cloud, fires the tree pulse and the red edges, thickens the curl flow; `/seq` flashes the links and sweeps the depth-scan line. |
 
@@ -44,8 +44,9 @@ You can drag and drop anywhere. A file goes to the version that reads it, and th
 
 | Version | Formats |
 | --- | --- |
-| v1 | `.glb` (Draco OK, textures stripped), `.gltf` + `.bin`, `.obj`, `.ply` (mesh or cloud), `.stl`. Meshes are welded, normals rebuilt, and the result is normalised. |
+| v1 | `.glb` (Draco OK, textures stripped), `.gltf` + `.bin`, `.obj`, `.ply` (mesh or cloud), `.stl`. Meshes are welded, normals rebuilt, and the result is normalised. Images (`.png`, `.jpg`, `.webp`…) become luma point clouds. |
 | v2 | `.splat` (antimatter15 32-byte layout), `.ply` 3DGS (`scale_*`, `rot_*`, `f_dc_*`, `opacity`), or a plain `.ply` point cloud turned into isotropic splats. Bounds are normalised robustly and background floaters culled, with a cap of 500k splats. |
+| v3 | Meshes (as v1) are sampled by A.1 / seed A.4; images are depth maps for A.2. |
 
 Rotate any source with **CAMERA & ORIENTATION** (X / Y / Z ± a configurable step). Z-up meshes and y-down 3DGS scenes are turned upright automatically when they load.
 
@@ -91,9 +92,10 @@ Hover any parameter to get a tooltip explaining what it does. All sections start
 | **LAYERS** | Show / hide / SOLO each element. v1: mesh, points, envelope, plexus, slit-scan fx (SOLO = permanent full-frame slit-scan). v2: splats, overlay. |
 | **3D LOAD** | The same drop box for every version, current source and its count, back to the default subject |
 | **3D SOURCE** | What is drawn from the source. v1: render mode, deform, points shown, contour lines, envelope points. v2: splat scale, splats shown, overlay lines. |
-| **ALGORITHM** | The version's own algorithms. v1: plexus P / L, slit-scan 2D. v2: anisotropy stretch, contraction, slicing. |
+| **ALGORITHM** | The version's own algorithms. v1: plexus P / L (source: orbit or laid on the subject), slit-scan 2D. v2: anisotropy stretch, contraction, slicing. v3: A :: POINT_GEN and B :: TOPO_LINK. |
+| **MORPH** (v1, v3) | One button per source of the shared library (the bust + every mesh or image you drop, up to 8): the point cloud morphs into it in a sweep. `morph time`, `morph stretch` (slit-scan stretch in v1, points drawn out into horizontal lines in v3), `auto morph` (off · section · 4 bars · 1 bar), `morph on load`. |
 | **CAMERA & ORIENTATION** | Auto cuts, orbit speed, subject spin, cut now, reset view, X / Y / Z rotation of any source by a configurable step. Mouse on the 3D view: left drag orbits, the wheel zooms, right drag pans, double-click resets. |
-| **LOOK** | glitchIntensity, Monochrome, keep the red, invCh, strobe |
+| **LOOK** | glitchIntensity (0–2: torn bands, displaced / copied blocks, smeared lines, red tear, noise lines on every version), Monochrome, keep the red, invCh, strobe |
 | **OSC** | LED, per-address counts, message log, `SEND /trig` |
 
 ### Sound
@@ -116,7 +118,7 @@ The `/trig`, `/seq` and `/sec` messages are generated by the internal sequencer 
 | `Space` | Force a `/trig` impact |
 | `S` (hold) | Hold the stretch (v2) or the slit-scan (v1) |
 | `I` | Black/white inversion |
-| `1` / `2` | Switch version |
+| `1` / `2` / `3` | Switch version (short fade to black, so the new version builds unseen) |
 | `C` | Camera cut |
 | `H` | Hide the panel |
 | `M` | Render mode (v1 only) |

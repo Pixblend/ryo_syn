@@ -96,6 +96,8 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;padding:3px 8px}
 .btns button{padding:4px 0;font:inherit;font-size:10px;color:#cfcfcf;background:#111;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden}
 .btns button:hover{border-color:#bbb;color:#fff}
+.btns.wrap{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.btns button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
 .dropzone{margin:4px 8px;padding:9px 6px;text-align:center;color:#8d8d8d;border:1px dashed #666;cursor:pointer;font-size:10px}
 .dropzone b{display:block;color:#e8e8e8;font-weight:400;letter-spacing:.06em;margin-bottom:2px}
 .dropzone:hover,.dropzone.hot{border-color:#ddd;color:#fff;background:rgba(255,255,255,.04)}
@@ -130,6 +132,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="box ver closed"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
     <div class="box ver closed"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
     <div class="box ver closed"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
+    <div class="box ver closed" id="boxMorph"><div class="sec" id="hMorph">MORPH</div><div class="body" id="secMorph"></div></div>
     <div class="box closed"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box closed"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
@@ -143,7 +146,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 <!-- standalone build of src/ — regenerate with: npm run build -->
 <script type="module">
 // src/main.js
-import * as THREE7 from "three";
+import * as THREE8 from "three";
 
 // src/util.js
 var rand = Math.random;
@@ -997,7 +1000,7 @@ function fullscreenPass(uniforms, fs) {
 }
 
 // src/versions/v1_syn_mesh.js
-import * as THREE3 from "three";
+import * as THREE4 from "three";
 import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
 
@@ -1311,9 +1314,148 @@ async function loadMeshFiles(files, log) {
   return { src, name: main.name, ext, rot: ext === "stl" || ext === "ply" ? 1 : 0 };
 }
 
+// src/library.js
+import * as THREE3 from "three";
+var IMG_EXT = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"];
+var isImage = (f) => IMG_EXT.includes(extOf(f.name)) || /^image\//.test(f.type || "");
+var MAX_ENTRIES = 8;
+var Library = {
+  entries: [{ id: 0, name: "procedural bust", kind: "bust" }],
+  nextId: 1,
+  addMesh(r) {
+    return this.push({ name: r.name, kind: "mesh", src: r.src, rot: r.rot });
+  },
+  addImage(img, name) {
+    return this.push({ name, kind: "image", img });
+  },
+  push(e) {
+    e.id = this.nextId++;
+    this.entries.push(e);
+    while (this.entries.length > MAX_ENTRIES) this.entries.splice(1, 1);
+    return e;
+  },
+  get(id) {
+    return this.entries.find((e) => e.id === id) || this.entries[0];
+  },
+  index(id) {
+    return Math.max(0, this.entries.findIndex((e) => e.id === id));
+  },
+  label(e) {
+    return e.kind === "bust" ? "bust" : e.name.replace(/\.[^.]+$/, "").slice(0, 14);
+  }
+};
+async function readImage(file) {
+  const bmp = await createImageBitmap(file);
+  const grid = (max) => {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const w = Math.max(2, Math.round(bmp.width * k)), h = Math.max(2, Math.round(bmp.height * k));
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const cx = cv.getContext("2d", { willReadFrequently: true });
+    cx.drawImage(bmp, 0, 0, w, h);
+    return { cv, cx, w, h, d: cx.getImageData(0, 0, w, h) };
+  };
+  const s = grid(240), L = new Float32Array(s.w * s.h);
+  for (let i = 0; i < s.w * s.h; i++) {
+    const d = s.d.data;
+    L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255 * (d[i * 4 + 3] / 255);
+  }
+  const big = grid(1280), D = big.d.data;
+  for (let i = 0; i < D.length; i += 4) {
+    const y = 0.2126 * D[i] + 0.7152 * D[i + 1] + 0.0722 * D[i + 2];
+    D[i] = D[i + 1] = D[i + 2] = y;
+  }
+  big.cx.putImageData(big.d, 0, 0);
+  bmp.close && bmp.close();
+  return { w: s.w, h: s.h, L, canvas: big.cv, aspect: s.w / s.h };
+}
+function imageSize(img) {
+  const a = img.aspect;
+  return a >= 1 ? [2.3, 2.3 / a] : [2.3 * a, 2.3];
+}
+function imageCloud(img, target = 4e4, relief = 0.22) {
+  const { w, h, L } = img, [W, H2] = imageSize(img);
+  let sum = 0;
+  for (let i = 0; i < L.length; i++) sum += L[i] ** 1.3;
+  const k = target / Math.max(1, sum), pos = [], cw = W / w, ch = H2 / h;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const l = L[y * w + x], p = l ** 1.3 * k;
+    let m = Math.floor(p) + (rand() < p - Math.floor(p) ? 1 : 0);
+    while (m-- > 0) pos.push((x + rand() - 0.5) * cw - W / 2, H2 / 2 - (y + rand() - 0.5) * ch - 0.19, (l - 0.5) * relief + (rand() - 0.5) * 0.01);
+  }
+  const a = new Float32Array(pos), n = a.length / 3, nr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) nr[i * 3 + 2] = 1;
+  const g = new THREE3.BufferGeometry();
+  g.setAttribute("position", new THREE3.BufferAttribute(a, 3));
+  g.setAttribute("normal", new THREE3.BufferAttribute(nr, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+function entryGeometry(e) {
+  if (e.kind === "bust") return { g: buildBust().g, isPts: false, bust: true };
+  if (e.kind === "mesh") return prepareMeshGeometry(e.src, e.rot || 0);
+  return { g: imageCloud(e.img), isPts: true, image: true };
+}
+function samplePoints(g, N, out = new Float32Array(N * 3)) {
+  const P2 = g.attributes.position.array, I = g.index ? g.index.array : null;
+  if (!I) {
+    const n = P2.length / 3;
+    for (let i = 0; i < N; i++) {
+      const o = (rand() * n | 0) * 3;
+      out[i * 3] = P2[o];
+      out[i * 3 + 1] = P2[o + 1];
+      out[i * 3 + 2] = P2[o + 2];
+    }
+    return out;
+  }
+  const T = I.length / 3;
+  let cdf = g.userData.cdf;
+  if (!cdf) {
+    cdf = new Float64Array(T);
+    let s = 0;
+    for (let t = 0; t < T; t++) {
+      const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
+      const ux = P2[b] - P2[a], uy = P2[b + 1] - P2[a + 1], uz = P2[b + 2] - P2[a + 2], vx = P2[c] - P2[a], vy = P2[c + 1] - P2[a + 1], vz = P2[c + 2] - P2[a + 2];
+      s += 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+      cdf[t] = s;
+    }
+    g.userData.cdf = cdf;
+  }
+  const total = cdf[T - 1];
+  for (let i = 0; i < N; i++) {
+    const u = rand() * total;
+    let lo = 0, hi = T - 1;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (cdf[mid] < u) lo = mid + 1;
+      else hi = mid;
+    }
+    const a = I[lo * 3] * 3, b = I[lo * 3 + 1] * 3, c = I[lo * 3 + 2] * 3;
+    let s = rand(), t = rand();
+    if (s + t > 1) {
+      s = 1 - s;
+      t = 1 - t;
+    }
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = P2[a + k] + (P2[b + k] - P2[a + k]) * s + (P2[c + k] - P2[a + k]) * t;
+  }
+  return out;
+}
+function sortY(pts, n) {
+  const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => pts[a * 3 + 1] - pts[b * 3 + 1]);
+  const out = new Float32Array(n * 3);
+  idx.forEach((j, i) => {
+    out[i * 3] = pts[j * 3];
+    out[i * 3 + 1] = pts[j * 3 + 1];
+    out[i * 3 + 2] = pts[j * 3 + 2];
+  });
+  return out;
+}
+
 // src/versions/v1_syn_mesh.js
 var MODE_NAMES = ["sculpt", "scan", "slice", "mass"];
-var AXES = { x: new THREE3.Vector3(1, 0, 0), y: new THREE3.Vector3(0, 1, 0), z: new THREE3.Vector3(0, 0, 1) };
+var MN = 16e3;
+var AXES = { x: new THREE4.Vector3(1, 0, 0), y: new THREE4.Vector3(0, 1, 0), z: new THREE4.Vector3(0, 0, 1) };
 function createV1(core2) {
   const VP = {
     pNum: 1500,
@@ -1326,9 +1468,11 @@ function createV1(core2) {
     ptDensity: 1,
     contours: 1,
     hullPts: 80,
-    layers: { mesh: true, points: true, envelope: true, plexus: true, slit: true, slitAlways: false }
+    plexSrc: "orbit",
+    layers: { mesh: true, points: true, image: true, envelope: true, plexus: true, slit: true, slitAlways: false }
   };
-  const keep = { src: null, name: "procedural bust", q: new THREE3.Quaternion() };
+  const keep = { cur: 0, q: new THREE4.Quaternion() };
+  const curName = () => Library.get(keep.cur).name;
   let S = null, loading = false;
   const clampDist = (k) => {
     if (k === "minDist" && VP.minDist > VP.maxDist - 0.02) VP.maxDist = Math.min(0.9, VP.minDist + 0.02);
@@ -1346,15 +1490,16 @@ function createV1(core2) {
     tag: "syn_mesh",
     label: "v1 :: syn_mesh_plexus",
     params: VP,
-    accept: MESH_EXT,
-    load: { formats: ".glb \xB7 .gltf (+.bin) \xB7 .obj \xB7 .ply \xB7 .stl", accept: MESH_ACCEPT, unit: "vertices", defaultLabel: "BUST" },
+    accept: [...MESH_EXT, ...IMG_EXT],
+    load: { formats: ".glb \xB7 .gltf (+.bin) \xB7 .obj \xB7 .ply \xB7 .stl \xB7 images (png jpg webp\u2026)", accept: MESH_ACCEPT + "," + IMG_EXT.map((e) => "." + e).join(","), unit: "vertices", defaultLabel: "BUST" },
     keys: "M render mode",
     ui: {
       layers: [
         { key: "mesh", label: "mesh", help: "The sculpture surface (shading + contour lines)." },
-        { key: "points", label: "points", help: "The scan points of the source vertices." },
+        { key: "points", label: "points", help: "The scan points of the source vertices (and the morph cloud during a morph)." },
+        { key: "image", label: "image", help: "A dropped image shown in grayscale behind its point cloud (mod.1 :: syn_ style)." },
         { key: "envelope", label: "envelope", help: "The faceted convex-hull envelope, its red tension edges and pins." },
-        { key: "plexus", label: "plexus", help: "The orbiting particles and their P / L lines." },
+        { key: "plexus", label: "plexus", help: "The plexus particles and their P / L lines (orbiting, or laid on the subject)." },
         {
           key: "slit",
           label: "slit-scan fx",
@@ -1421,6 +1566,13 @@ function createV1(core2) {
       algo: [
         { t: "sub", label: "plexus  P / L" },
         {
+          t: "select",
+          key: "plexSrc",
+          label: "plexus source",
+          options: ["orbit", "subject"],
+          help: "orbit = particles orbiting around and through the sculpture \xB7 subject = particles laid on the subject itself (mesh surface or image points), so the lines draw its shape, like mod.1 :: syn_ over a photo. A dropped image switches to subject."
+        },
+        {
           t: "range",
           key: "pNum",
           label: "pNum",
@@ -1428,7 +1580,7 @@ function createV1(core2) {
           max: 3e3,
           step: 50,
           dec: 0,
-          help: "Number of particles orbiting around and through the sculpture."
+          help: "Number of plexus particles (orbiting, or laid on the subject)."
         },
         {
           t: "range",
@@ -1450,7 +1602,7 @@ function createV1(core2) {
           step: 5e-3,
           dec: 3,
           on: () => clampDist("maxDist"),
-          help: "Two particles closer than this (and farther than minDist) are linked by a line. Larger = denser web. Impacts widen it briefly."
+          help: "Two particles closer than this (and farther than minDist) are linked by a line. Larger = denser web. Impacts widen it briefly. With plexus source = subject both distances are scaled by 0.32 (the particles sit much closer)."
         },
         {
           t: "range",
@@ -1476,7 +1628,16 @@ function createV1(core2) {
         }
       ]
     },
-    info: () => ({ name: keep.name, count: S ? S.count() : 0 }),
+    info: () => ({ name: curName(), count: S ? S.count() : 0 }),
+    morph: {
+      to(id) {
+        if (S) S.morphTo(id);
+        else keep.cur = id;
+        core2.syncUI();
+      },
+      target: () => S ? S.morphTarget() : keep.cur,
+      status: () => S ? S.morphStatus() : curName()
+    },
     init() {
       S = build(core2, VP, keep, () => loading);
     },
@@ -1512,7 +1673,7 @@ function createV1(core2) {
       if (S) S.cut();
     },
     orient(axis, deg) {
-      keep.q.premultiply(new THREE3.Quaternion().setFromAxisAngle(AXES[axis], deg * Math.PI / 180));
+      keep.q.premultiply(new THREE4.Quaternion().setFromAxisAngle(AXES[axis], deg * Math.PI / 180));
       if (S) S.applyOrient();
     },
     resetOrient() {
@@ -1520,25 +1681,38 @@ function createV1(core2) {
       if (S) S.applyOrient();
     },
     reset() {
-      keep.src = null;
-      keep.name = "procedural bust";
       keep.q.identity();
-      if (S) S.resetBust();
+      if (S) {
+        S.applyOrient();
+        S.morphTo(0, true);
+      } else keep.cur = 0;
       core2.note("/model  procedural bust");
+      core2.syncUI();
     },
     async onDrop(files) {
       if (loading) return;
       loading = true;
       const t0 = performance.now();
       try {
-        const r = await loadMeshFiles(files, { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) });
-        keep.src = r.src;
-        keep.name = r.name;
-        keep.q.setFromAxisAngle(AXES.x, -r.rot * Math.PI / 2);
-        if (S) S.rebuildModel();
-        const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
-        core2.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? "cloud" : fmtK(t) + "t"} ${((performance.now() - t0) / 1e3).toFixed(1)}s`);
+        const imgs = files.filter(isImage), meshes = files.filter((f) => !isImage(f));
+        let e;
+        if (meshes.length) {
+          const r = await loadMeshFiles(meshes, { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) });
+          e = Library.addMesh(r);
+          const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
+          core2.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? "cloud" : fmtK(t) + "t"} ${((performance.now() - t0) / 1e3).toFixed(1)}s`);
+        }
+        for (const f of imgs) {
+          e = Library.addImage(await readImage(f), f.name);
+          core2.note(`/load  image ${f.name}`);
+        }
+        if (imgs.length) VP.plexSrc = "subject";
         core2.dropUI(null);
+        core2.rebuildUI();
+        if (e) {
+          if (S) S.morphTo(e.id, !core2.P.morph.onLoad);
+          else keep.cur = e.id;
+        }
       } catch (err) {
         console.error(err);
         const m = String(err && err.message || err);
@@ -1559,22 +1733,22 @@ function createV1(core2) {
 function build(core2, VP, keep, isLoading) {
   const P2 = core2.P;
   let PR2 = core2.PR, time2 = 0, dt = 0;
-  const scene = new THREE3.Scene();
-  const camera = new THREE3.PerspectiveCamera(32, 1, 0.05, 120);
-  const subject = new THREE3.Group();
+  const scene = new THREE4.Scene();
+  const camera = new THREE4.PerspectiveCamera(32, 1, 0.05, 120);
+  const subject = new THREE4.Group();
   subject.position.y = 0.19;
   scene.add(subject);
-  const orient = new THREE3.Group();
+  const orient = new THREE4.Group();
   orient.position.y = -0.19;
   subject.add(orient);
-  const inner = new THREE3.Group();
+  const inner = new THREE4.Group();
   inner.position.y = 0.19;
   orient.add(inner);
   const addRnd = (g) => {
     if (!g.attributes.aRnd) {
       const a = new Float32Array(g.attributes.position.count);
       for (let i = 0; i < a.length; i++) a[i] = rand();
-      g.setAttribute("aRnd", new THREE3.BufferAttribute(a, 1));
+      g.setAttribute("aRnd", new THREE4.BufferAttribute(a, 1));
     }
   };
   const bust = buildBust();
@@ -1606,7 +1780,7 @@ function build(core2, VP, keep, isLoading) {
     return q;
   }`
   );
-  const sculptMat = new THREE3.ShaderMaterial({
+  const sculptMat = new THREE4.ShaderMaterial({
     uniforms: { ...SU, uSurf: { value: 1 }, uContour: { value: 1 }, uCFreq: { value: 26 } },
     vertexShader: DISPLACE + /* glsl */
     `
@@ -1633,9 +1807,9 @@ function build(core2, VP, keep, isLoading) {
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1
   });
-  const sculpt = new THREE3.Mesh(bust.g, sculptMat);
+  const sculpt = new THREE4.Mesh(bust.g, sculptMat);
   inner.add(sculpt);
-  const sculptPtsMat = new THREE3.ShaderMaterial({
+  const sculptPtsMat = new THREE4.ShaderMaterial({
     uniforms: { ...SU, uPts: { value: 0.25 }, uPx: { value: PR2 }, uPtSize: { value: 1 }, uDensity: { value: 1 } },
     vertexShader: DISPLACE + /* glsl */
     `
@@ -1652,10 +1826,10 @@ function build(core2, VP, keep, isLoading) {
       }`,
     fragmentShader: `varying float vA; void main(){ gl_FragColor=vec4(vec3(vA),1.0); }`,
     transparent: true,
-    blending: THREE3.AdditiveBlending,
+    blending: THREE4.AdditiveBlending,
     depthWrite: false
   });
-  const sculptPts = new THREE3.Points(bust.g, sculptPtsMat);
+  const sculptPts = new THREE4.Points(bust.g, sculptPtsMat);
   inner.add(sculptPts);
   const MODES = [
     { surf: 1, contour: 1, cfreq: 26, pts: 0.22 },
@@ -1682,15 +1856,136 @@ function build(core2, VP, keep, isLoading) {
     if (el) el.textContent = MODE_NAMES[i];
   }
   setMode(0);
-  const _sp = new THREE3.Vector3(), _sn = new THREE3.Vector3();
+  const _sp = new THREE4.Vector3(), _sn = new THREE4.Vector3();
   function sampleSurface2() {
     if (MODEL.sampler) {
       MODEL.sampler.sample(_sp, _sn);
       return [_sp.clone(), _sn.clone()];
     }
     const a = MODEL.g.attributes.position, b = MODEL.g.attributes.normal, i = rand() * a.count | 0;
-    return [new THREE3.Vector3().fromBufferAttribute(a, i), new THREE3.Vector3().fromBufferAttribute(b, i)];
+    return [new THREE4.Vector3().fromBufferAttribute(a, i), new THREE4.Vector3().fromBufferAttribute(b, i)];
   }
+  const imgMat = new THREE4.MeshBasicMaterial({ color: 16777215, transparent: true, opacity: 0.34, blending: THREE4.AdditiveBlending, depthWrite: false });
+  const imgPlane = new THREE4.Mesh(new THREE4.PlaneGeometry(1, 1), imgMat);
+  imgPlane.visible = false;
+  imgPlane.renderOrder = -1;
+  inner.add(imgPlane);
+  function setImagePlane(e) {
+    if (imgMat.map) {
+      imgMat.map.dispose();
+      imgMat.map = null;
+    }
+    if (!e || e.kind !== "image") {
+      imgPlane.visible = false;
+      return;
+    }
+    const tex = new THREE4.CanvasTexture(e.img.canvas);
+    tex.colorSpace = THREE4.NoColorSpace;
+    imgMat.map = tex;
+    imgMat.needsUpdate = true;
+    const [W, H2] = imageSize(e.img);
+    imgPlane.scale.set(W, H2, 1);
+    imgPlane.position.set(0, -0.19, -0.14);
+    imgPlane.visible = true;
+  }
+  const MG = new THREE4.BufferGeometry();
+  const mA = new Float32Array(MN * 3), mB = new Float32Array(MN * 3), mD = new Float32Array(MN), mR = new Float32Array(MN);
+  for (let i = 0; i < MN; i++) mR[i] = rand();
+  const mAattr = new THREE4.BufferAttribute(mA, 3), mBattr = new THREE4.BufferAttribute(mB, 3), mDattr = new THREE4.BufferAttribute(mD, 1);
+  MG.setAttribute("position", mAattr);
+  MG.setAttribute("aB", mBattr);
+  MG.setAttribute("aD", mDattr);
+  MG.setAttribute("aR", new THREE4.BufferAttribute(mR, 1));
+  MG.boundingSphere = new THREE4.Sphere(new THREE4.Vector3(), 20);
+  const MW = 0.5;
+  const morphMat = new THREE4.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uStretch: { value: 0 }, uPx: { value: PR2 }, uTime: { value: 0 } },
+    vertexShader: (
+      /* glsl */
+      `
+      attribute vec3 aB; attribute float aD, aR; uniform float uT, uStretch, uPx, uTime; varying float vA;
+      void main(){
+        float l = clamp((uT - aD * ${(1 - MW).toFixed(2)}) / ${MW.toFixed(2)}, 0.0, 1.0), e = l * l * (3.0 - 2.0 * l), m = sin(3.14159 * l);
+        vec3 p = mix(position, aB, e);
+        float band = floor(p.y * 70.0), hb = fract(sin(band * 12.9898) * 43758.5453);
+        p.x += (aR - 0.5) * m * uStretch * (hb < 0.4 ? 3.2 : 0.25);             // thin bands drawn out into horizontal lines
+        p += vec3(sin(aR * 91.0 + uTime * 3.0), cos(aR * 53.0 + uTime * 2.3), sin(aR * 37.0 - uTime)) * m * 0.06;
+        vA = 0.22 + 0.25 * m;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = uPx * (1.0 + m * 0.5);
+      }`
+    ),
+    fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4(vec3(vA * 0.8), 1.0); }`,
+    transparent: true,
+    blending: THREE4.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false
+  });
+  const morphPts = new THREE4.Points(MG, morphMat);
+  morphPts.visible = false;
+  morphPts.frustumCulled = false;
+  inner.add(morphPts);
+  const MO = { on: false, t: 0, to: keep.cur, next: null, env: 0 };
+  const geoCache = /* @__PURE__ */ new Map();
+  function geoOf(id) {
+    if (id === 0) return { g: bust.g, isPts: false };
+    let r = geoCache.get(id);
+    if (!r) {
+      r = entryGeometry(Library.get(id));
+      geoCache.set(id, r);
+    }
+    return r;
+  }
+  function morphAt(i, t) {
+    const l = clamp((t - mD[i] * (1 - MW)) / MW, 0, 1), e = l * l * (3 - 2 * l), o = i * 3;
+    return [mA[o] + (mB[o] - mA[o]) * e, mA[o + 1] + (mB[o + 1] - mA[o + 1]) * e, mA[o + 2] + (mB[o + 2] - mA[o + 2]) * e];
+  }
+  function morphTo(id, instant) {
+    if (!Library.entries.some((e) => e.id === id)) id = 0;
+    if (!MO.on && id === keep.cur && !instant) return;
+    const tgt = geoOf(id);
+    if (instant || core2.P.morph.time < 0.21) {
+      if (MO.on) MO.on = false;
+      finishMorph(id, tgt);
+      return;
+    }
+    let A;
+    if (MO.on) {
+      A = new Float32Array(MN * 3);
+      for (let i = 0; i < MN; i++) A.set(morphAt(i, MO.t), i * 3);
+    } else A = samplePoints(MODEL.g, MN);
+    mA.set(sortY(A, MN));
+    mB.set(sortY(samplePoints(tgt.g, MN), MN));
+    let x0 = Infinity, x1 = -Infinity;
+    for (let i = 0; i < MN; i++) {
+      x0 = Math.min(x0, mA[i * 3]);
+      x1 = Math.max(x1, mA[i * 3]);
+    }
+    const dir = rand() < 0.5;
+    for (let i = 0; i < MN; i++) {
+      const u = (mA[i * 3] - x0) / (x1 - x0 || 1);
+      mD[i] = clamp((dir ? u : 1 - u) * 0.8 + rand() * 0.2, 0, 1);
+    }
+    mAattr.needsUpdate = mBattr.needsUpdate = mDattr.needsUpdate = true;
+    MO.on = true;
+    MO.t = 0;
+    MO.to = id;
+    keep.cur = id;
+    morphPts.visible = true;
+    core2.glitch(0.5 + 0.5 * core2.P.morph.stretch);
+    core2.syncUI();
+  }
+  function finishMorph(id, tgt) {
+    keep.cur = id;
+    MO.to = id;
+    applyModel(tgt.g, tgt.isPts);
+    setImagePlane(Library.get(id).kind === "image" ? Library.get(id) : null);
+    morphPts.visible = false;
+    MO.on = false;
+    PL.resample();
+    core2.syncUI();
+  }
+  const morphStatus = () => MO.on ? `${Math.round(MO.t * 100)}% \u2192 ${Library.get(MO.to).name}` : Library.get(keep.cur).name;
   const MAX_HV = 280, MAX_HE = 840, MAX_HF = 560, N_CABLE = 12;
   const RED2 = [1, 0.102, 0.102];
   const Hull = {
@@ -1711,28 +2006,28 @@ function build(core2, VP, keep, isLoading) {
     redEnv: 0
   };
   {
-    const dyn = (a) => new THREE3.BufferAttribute(a, a === Hull.fillFl ? 1 : 3).setUsage(THREE3.DynamicDrawUsage);
-    const lg = new THREE3.BufferGeometry();
+    const dyn = (a) => new THREE4.BufferAttribute(a, a === Hull.fillFl ? 1 : 3).setUsage(THREE4.DynamicDrawUsage);
+    const lg = new THREE4.BufferGeometry();
     lg.setAttribute("position", dyn(Hull.linePos));
     lg.setAttribute("color", dyn(Hull.lineCol));
-    Hull.lines = new THREE3.LineSegments(lg, new THREE3.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE3.AdditiveBlending, depthWrite: false }));
-    const fg = new THREE3.BufferGeometry();
+    Hull.lines = new THREE4.LineSegments(lg, new THREE4.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE4.AdditiveBlending, depthWrite: false }));
+    const fg = new THREE4.BufferGeometry();
     fg.setAttribute("position", dyn(Hull.fillPos));
     fg.setAttribute("aFlash", dyn(Hull.fillFl));
-    Hull.fill = new THREE3.Mesh(fg, new THREE3.ShaderMaterial({
+    Hull.fill = new THREE4.Mesh(fg, new THREE4.ShaderMaterial({
       vertexShader: `attribute float aFlash; varying float vF; void main(){ vF=aFlash; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
       fragmentShader: `varying float vF; void main(){ gl_FragColor=vec4(vec3(0.012+vF*0.5),1.0); }`,
       transparent: true,
-      blending: THREE3.AdditiveBlending,
+      blending: THREE4.AdditiveBlending,
       depthWrite: false,
-      side: THREE3.DoubleSide
+      side: THREE4.DoubleSide
     }));
-    const pg = new THREE3.BufferGeometry();
+    const pg = new THREE4.BufferGeometry();
     pg.setAttribute("position", dyn(Hull.ptPos));
-    Hull.pts = new THREE3.Points(pg, new THREE3.PointsMaterial({ color: 16777215, size: 2.5 * PR2, sizeAttenuation: false }));
-    const cg = new THREE3.BufferGeometry();
+    Hull.pts = new THREE4.Points(pg, new THREE4.PointsMaterial({ color: 16777215, size: 2.5 * PR2, sizeAttenuation: false }));
+    const cg = new THREE4.BufferGeometry();
     cg.setAttribute("position", dyn(Hull.cabPos));
-    Hull.cab = new THREE3.LineSegments(cg, new THREE3.LineBasicMaterial({ color: new THREE3.Color(...RED2) }));
+    Hull.cab = new THREE4.LineSegments(cg, new THREE4.LineBasicMaterial({ color: new THREE4.Color(...RED2) }));
     for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) {
       o.frustumCulled = false;
       inner.add(o);
@@ -1744,7 +2039,7 @@ function build(core2, VP, keep, isLoading) {
     while (pts.length < n) {
       const [s, nn] = sampleSurface2();
       const off = 0.08 + rand() ** 1.5 * 0.22 + (rand() < 0.07 ? 0.32 : 0);
-      pts.push(s.clone().addScaledVector(nn, off).add(new THREE3.Vector3((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.05, (rand() - 0.5) * 0.05)));
+      pts.push(s.clone().addScaledVector(nn, off).add(new THREE4.Vector3((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.05, (rand() - 0.5) * 0.05)));
       src.push(s);
     }
     const ch = new ConvexHull().setFromPoints(pts);
@@ -1876,7 +2171,13 @@ function build(core2, VP, keep, isLoading) {
     cur: new Int32Array(GMAX ** 3),
     lPos: new Float32Array(MAX_L * 6),
     lCol: new Float32Array(MAX_L * 6),
-    lNum: 0
+    lNum: 0,
+    base: new Float32Array(MAX_P * 3),
+    mIdx: new Int32Array(MAX_P)
+  };
+  const _m = new THREE4.Vector3();
+  PL.resample = function() {
+    samplePoints(MODEL.g, MAX_P, this.base);
   };
   {
     const ringR = [1.25, 1.7, 2.25, 2.9], ringI = [0.42, -0.3, 0.18, -0.55], ringA = [0, 1.2, 2.4, 0.7], ringW = [0.11, -0.08, 0.06, -0.045];
@@ -1923,27 +2224,27 @@ function build(core2, VP, keep, isLoading) {
       col.set(c, i * 3);
       size[i] = PL.red[i] ? 2.2 : 0.8 + rand() * 1.1;
     }
-    const pg = new THREE3.BufferGeometry();
-    pg.setAttribute("position", new THREE3.BufferAttribute(PL.pos, 3).setUsage(THREE3.DynamicDrawUsage));
-    pg.setAttribute("aCol", new THREE3.BufferAttribute(col, 3));
-    pg.setAttribute("aSize", new THREE3.BufferAttribute(size, 1));
-    PL.pointsMat = new THREE3.ShaderMaterial({
+    const pg = new THREE4.BufferGeometry();
+    pg.setAttribute("position", new THREE4.BufferAttribute(PL.pos, 3).setUsage(THREE4.DynamicDrawUsage));
+    pg.setAttribute("aCol", new THREE4.BufferAttribute(col, 3));
+    pg.setAttribute("aSize", new THREE4.BufferAttribute(size, 1));
+    PL.pointsMat = new THREE4.ShaderMaterial({
       uniforms: { uPx: { value: PR2 }, uPulse: { value: 0 } },
       vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uPx,uPulse; varying vec3 vC;
         void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv;
           gl_PointSize=max(1.0,aSize*uPx*(1.0+uPulse*1.2)*3.4/max(0.6,-mv.z)); vC=aCol; }`,
       fragmentShader: `varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; if(dot(d,d)>0.25) discard; gl_FragColor=vec4(vC,1.0); }`,
       transparent: true,
-      blending: THREE3.AdditiveBlending,
+      blending: THREE4.AdditiveBlending,
       depthWrite: false
     });
-    PL.points = new THREE3.Points(pg, PL.pointsMat);
+    PL.points = new THREE4.Points(pg, PL.pointsMat);
     PL.points.frustumCulled = false;
     scene.add(PL.points);
-    const lg = new THREE3.BufferGeometry();
-    lg.setAttribute("position", new THREE3.BufferAttribute(PL.lPos, 3).setUsage(THREE3.DynamicDrawUsage));
-    lg.setAttribute("color", new THREE3.BufferAttribute(PL.lCol, 3).setUsage(THREE3.DynamicDrawUsage));
-    PL.lines = new THREE3.LineSegments(lg, new THREE3.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE3.AdditiveBlending, depthWrite: false }));
+    const lg = new THREE4.BufferGeometry();
+    lg.setAttribute("position", new THREE4.BufferAttribute(PL.lPos, 3).setUsage(THREE4.DynamicDrawUsage));
+    lg.setAttribute("color", new THREE4.BufferAttribute(PL.lCol, 3).setUsage(THREE4.DynamicDrawUsage));
+    PL.lines = new THREE4.LineSegments(lg, new THREE4.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE4.AdditiveBlending, depthWrite: false }));
     PL.lines.frustumCulled = false;
     scene.add(PL.lines);
   }
@@ -1962,8 +2263,35 @@ function build(core2, VP, keep, isLoading) {
   };
   PL.update = function(dt2, t, minD, maxD, quant, qs, bright) {
     const lineCap = Math.min(MAX_L, VP.lineCap);
-    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt2 / 0.32);
+    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt2 / 0.32), onSubj = VP.plexSrc === "subject";
+    if (onSubj) inner.updateWorldMatrix(true, false);
+    const M = inner.matrixWorld;
     for (let i = 0; i < N; i++) {
+      if (onSubj) {
+        const k = i * 7919 % (MO.on ? MN : MAX_P);
+        let x, y, z;
+        if (MO.on) [x, y, z] = morphAt(k, MO.t);
+        else {
+          x = this.base[k * 3];
+          y = this.base[k * 3 + 1];
+          z = this.base[k * 3 + 2];
+        }
+        const ph = this.ph[i];
+        _m.set(x + 0.012 * Math.sin(t * 0.7 + ph), y + 0.012 * Math.sin(t * 0.53 + ph * 1.7), z + 0.012 * Math.cos(t * 0.61 + ph)).applyMatrix4(M);
+        this.ox[i] *= dec;
+        this.oy[i] *= dec;
+        this.oz[i] *= dec;
+        let X2 = _m.x + this.ox[i], Y2 = _m.y + this.oy[i], Z2 = _m.z + this.oz[i];
+        if (quant > 2e-3) {
+          X2 += (Math.round(X2 / qs) * qs - X2) * quant;
+          Y2 += (Math.round(Y2 / qs) * qs - Y2) * quant;
+          Z2 += (Math.round(Z2 / qs) * qs - Z2) * quant;
+        }
+        p[i * 3] = X2;
+        p[i * 3 + 1] = Y2;
+        p[i * 3 + 2] = Z2;
+        continue;
+      }
       const th = this.th[i] += this.w[i] * dt2, r = this.r[i];
       const lx = r * Math.cos(th), lz = r * Math.sin(th), ly = this.y0[i] + this.ay[i] * Math.sin(t * this.fy[i] + this.ph[i]);
       const y1 = ly * this.ci[i] - lz * this.si[i], z1 = ly * this.si[i] + lz * this.ci[i];
@@ -2091,18 +2419,18 @@ function build(core2, VP, keep, isLoading) {
   }
   camera.fov = PRESETS3[0].fov;
   camera.updateProjectionMatrix();
-  const rtOpt = { depthBuffer: false, minFilter: THREE3.LinearFilter, magFilter: THREE3.LinearFilter };
-  const rtScene = new THREE3.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE3.LinearFilter, magFilter: THREE3.LinearFilter });
-  let rtA = new THREE3.WebGLRenderTarget(4, 4, rtOpt), rtB = new THREE3.WebGLRenderTarget(4, 4, rtOpt);
+  const rtOpt = { depthBuffer: false, minFilter: THREE4.LinearFilter, magFilter: THREE4.LinearFilter };
+  const rtScene = new THREE4.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE4.LinearFilter, magFilter: THREE4.LinearFilter });
+  let rtA = new THREE4.WebGLRenderTarget(4, 4, rtOpt), rtB = new THREE4.WebGLRenderTarget(4, 4, rtOpt);
   const waveData = new Uint8Array(512 * 4).fill(128);
-  const waveTex = new THREE3.DataTexture(waveData, 512, 1, THREE3.RGBAFormat);
-  waveTex.minFilter = waveTex.magFilter = THREE3.LinearFilter;
+  const waveTex = new THREE4.DataTexture(waveData, 512, 1, THREE4.RGBAFormat);
+  waveTex.minFilter = waveTex.magFilter = THREE4.LinearFilter;
   waveTex.needsUpdate = true;
-  const quadCam2 = new THREE3.OrthographicCamera(-1, 1, 1, -1, 0, 1), quadGeo2 = new THREE3.PlaneGeometry(2, 2);
+  const quadCam2 = new THREE4.OrthographicCamera(-1, 1, 1, -1, 0, 1), quadGeo2 = new THREE4.PlaneGeometry(2, 2);
   const QV2 = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
   const mkPass = (uniforms, fs) => {
-    const m = new THREE3.ShaderMaterial({ uniforms, vertexShader: QV2, fragmentShader: fs, depthTest: false, depthWrite: false });
-    const s = new THREE3.Scene(), q = new THREE3.Mesh(quadGeo2, m);
+    const m = new THREE4.ShaderMaterial({ uniforms, vertexShader: QV2, fragmentShader: fs, depthTest: false, depthWrite: false });
+    const s = new THREE4.Scene(), q = new THREE4.Mesh(quadGeo2, m);
     q.frustumCulled = false;
     s.add(q);
     return { m, s, u: m.uniforms };
@@ -2126,7 +2454,7 @@ function build(core2, VP, keep, isLoading) {
       tScene: { value: null },
       tSlit: { value: null },
       tWave: { value: waveTex },
-      uRes: { value: new THREE3.Vector2(1, 1) },
+      uRes: { value: new THREE4.Vector2(1, 1) },
       uSlitMix: { value: 0 },
       uStretch: { value: 0 },
       uPan: { value: 0 },
@@ -2189,6 +2517,7 @@ function build(core2, VP, keep, isLoading) {
     post.u.uRes.value.set(W, H2);
     sculptPtsMat.uniforms.uPx.value = PR2;
     PL.pointsMat.uniforms.uPx.value = PR2;
+    morphMat.uniforms.uPx.value = PR2;
     Hull.pts.material.size = 2.5 * PR2;
   }
   const fx = {
@@ -2244,7 +2573,7 @@ function build(core2, VP, keep, isLoading) {
     }
     fx.blockSeed = rand() * 1e3;
     fx.pan = e.pan;
-    fx.quant = Math.max(fx.quant, Math.min(1, e.intensity * 1.25) * G);
+    fx.quant = Math.max(fx.quant, Math.min(1, Math.min(1, e.intensity * 1.25) * G));
     fx.slice = Math.max(fx.slice, e.intensity * G);
     SU.uSliceSeed.value = rand() * 100;
     PL.kick(e.intensity * G * 0.3, e.pan, false);
@@ -2265,7 +2594,7 @@ function build(core2, VP, keep, isLoading) {
     sculpt.geometry = g;
     sculptPts.geometry = g;
     sculpt.visible = !isPts;
-    if (old !== bust.g && old !== g) old.dispose();
+    if (old !== bust.g && old !== g && ![...geoCache.values()].some((r) => r.g === old)) old.dispose();
     MODEL.sampler = isPts ? null : new MeshSurfaceSampler(sculpt).build();
     sculptPtsMat.uniforms.uPtSize.value = isPts ? 1.6 : 1;
     setMode(isPts && VP.mode < 0 ? 1 : modeIdx);
@@ -2278,18 +2607,17 @@ function build(core2, VP, keep, isLoading) {
     core2.syncUI();
   }
   function rebuildModel() {
-    if (!keep.src) return;
-    const { g, isPts } = prepareMeshGeometry(keep.src, 0);
-    applyModel(g, isPts);
+    const id = Library.entries.some((e) => e.id === keep.cur) ? keep.cur : 0;
+    const r = geoOf(id);
+    keep.cur = id;
+    if (r.g !== MODEL.g) applyModel(r.g, r.isPts);
+    setImagePlane(Library.get(id).kind === "image" ? Library.get(id) : null);
+    PL.resample();
     applyOrient();
   }
   function applyOrient() {
     orient.quaternion.copy(keep.q);
     Hull.hit(0.6);
-  }
-  function resetBust() {
-    if (MODEL.g !== bust.g) applyModel(bust.g, false);
-    applyOrient();
   }
   function refreshMode() {
     setMode(VP.mode < 0 ? modeIdx : VP.mode);
@@ -2322,6 +2650,14 @@ function build(core2, VP, keep, isLoading) {
     const slitT = VP.layers.slit && (time2 < fx.slitUntil || core2.keys.S || VP.layers.slitAlways) ? 1 : 0;
     if (!VP.layers.slit) fx.streamEnv = 0;
     fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(0.09);
+    if (MO.on) {
+      MO.t += dt / Math.max(0.2, core2.P.morph.time);
+      if (MO.t >= 1) finishMorph(MO.to, geoOf(MO.to));
+    }
+    MO.env = MO.on ? Math.sin(Math.PI * Math.min(1, MO.t)) * core2.P.morph.stretch : MO.env * e(0.15);
+    morphMat.uniforms.uT.value = Math.min(1, MO.t);
+    morphMat.uniforms.uStretch.value = core2.P.morph.stretch;
+    morphMat.uniforms.uTime.value = time2;
     SU.uTime.value = time2;
     SU.uPulse.value = fx.pulse;
     SU.uSliceAmt.value = fx.slice;
@@ -2331,17 +2667,20 @@ function build(core2, VP, keep, isLoading) {
     sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
     sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
     const Ly = VP.layers;
-    sculpt.visible = Ly.mesh && !MODEL.isPts;
+    sculpt.visible = Ly.mesh && !MODEL.isPts && !MO.on;
+    morphPts.visible = MO.on && Ly.points;
+    imgPlane.visible = !!imgMat.map && Ly.image && !MO.on;
     const basePts = MODEL.isPts ? Math.max(0.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
     sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, 0.8);
-    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0;
+    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0 && !MO.on;
     for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
     PL.points.visible = PL.lines.visible = Ly.plexus;
     const sc = 1 + 0.025 * fx.pulse;
     Hull.lines.scale.setScalar(sc);
     Hull.fill.scale.setScalar(sc);
     Hull.pts.scale.setScalar(sc);
-    const minD = VP.minDist * (1 - 0.6 * fx.distBoost), maxD = VP.maxDist * (1 + 0.9 * fx.distBoost);
+    const dk = VP.plexSrc === "subject" ? 0.32 : 1;
+    const minD = VP.minDist * dk * (1 - 0.6 * fx.distBoost), maxD = VP.maxDist * dk * (1 + 0.9 * fx.distBoost);
     PL.update(dt, time2, minD, maxD, fx.quant, fx.qs, 0.55 + 0.45 * fx.distBoost);
     PL.pointsMat.uniforms.uPulse.value = fx.pulse;
     Hull.update(dt);
@@ -2351,10 +2690,11 @@ function build(core2, VP, keep, isLoading) {
     renderer2.setRenderTarget(rtScene);
     renderer2.clear();
     renderer2.render(scene, camera);
-    const held = VP.layers.slit && (core2.keys.S || VP.layers.slitAlways), slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    const held = VP.layers.slit && (core2.keys.S || VP.layers.slitAlways), W = post.u.uRes.value.x;
+    const mEnv = VP.layers.slit ? MO.env : 0, slitOn = Math.max(fx.slitEnv, mEnv);
     slit.u.tScene.value = rtScene.texture;
     slit.u.tPrev.value = rtA.texture;
-    slit.u.uSpeed.value = (3e-3 + 0.012 * VP.slitStretch) * dt * 60;
+    slit.u.uSpeed.value = (3e-3 + 0.012 * Math.max(VP.slitStretch, mEnv)) * dt * 60;
     slit.u.uSlitW.value = Math.max(slit.u.uSpeed.value * 1.05, 1.5 / W);
     slit.u.uSrc.value = held ? 0 : fx.src;
     slit.u.uActive.value = slitOn > 0.01 ? 1 : 0;
@@ -2366,8 +2706,8 @@ function build(core2, VP, keep, isLoading) {
     U.tSlit.value = rtA.texture;
     const streamOnly = fx.streamEnv > slitOn;
     U.uSlitMix.value = slitOn * (held ? 1 : 0.9);
-    U.uStretch.value = Math.max(slitOn * VP.slitStretch * (held ? 1 : 0.55 + 0.45 * fx.seqEnv), fx.streamEnv * VP.slitStretch * 0.45);
-    U.uBandDensity.value = streamOnly ? 0.14 : held ? 0.85 : fx.bandDensity;
+    U.uStretch.value = Math.max(fx.slitEnv * VP.slitStretch * (held ? 1 : 0.55 + 0.45 * fx.seqEnv), fx.streamEnv * VP.slitStretch * 0.45, mEnv);
+    U.uBandDensity.value = mEnv > 0.05 ? 0.55 + 0.4 * mEnv : streamOnly ? 0.14 : held ? 0.85 : fx.bandDensity;
     U.uPan.value = held ? 0 : fx.pan;
     U.uBandSeed.value = fx.bandSeed;
     U.uBlockSeed.value = fx.blockSeed;
@@ -2384,6 +2724,9 @@ function build(core2, VP, keep, isLoading) {
     });
     bust.g.dispose();
     MODEL.g.dispose();
+    for (const r of geoCache.values()) r.g.dispose();
+    geoCache.clear();
+    if (imgMat.map) imgMat.map.dispose();
     rtScene.dispose();
     rtA.dispose();
     rtB.dispose();
@@ -2393,8 +2736,7 @@ function build(core2, VP, keep, isLoading) {
     quadGeo2.dispose();
   }
   setMode(VP.mode >= 0 ? VP.mode : 0);
-  if (keep.src) rebuildModel();
-  else applyOrient();
+  rebuildModel();
   return {
     update,
     render: render2,
@@ -2405,10 +2747,12 @@ function build(core2, VP, keep, isLoading) {
     onSection,
     onKey,
     rebuildModel,
-    resetBust,
     refreshMode,
     rebuildHull,
     applyOrient,
+    morphTo,
+    morphTarget: () => MO.on ? MO.to : keep.cur,
+    morphStatus,
     count: () => MODEL.g.attributes.position.count,
     cut: () => camCut(true),
     lNum: () => PL.lNum,
@@ -2417,12 +2761,12 @@ function build(core2, VP, keep, isLoading) {
 }
 
 // src/versions/v2_ryo_3dgs.js
-import * as THREE5 from "three";
+import * as THREE6 from "three";
 import { SimplexNoise } from "three/addons/math/SimplexNoise.js";
 import { MeshSurfaceSampler as MeshSurfaceSampler2 } from "three/addons/math/MeshSurfaceSampler.js";
 
 // src/loaders/splatLoader.js
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 var SPLAT_EXT = ["splat", "ply"];
 var SPLAT_ACCEPT = ".splat,.ply";
 var MAX_SPLATS = 5e5;
@@ -2512,7 +2856,7 @@ async function parseCloudPly(buf) {
   const g = new PLYLoader().parse(buf), pa = g.attributes.position, ca = g.attributes.color, n = pa.count;
   if (!n) throw new Error("PLY has no vertices");
   g.computeBoundingBox();
-  const diag = g.boundingBox.getSize(new THREE4.Vector3()).length(), sig = diag * 0.5 / Math.sqrt(n);
+  const diag = g.boundingBox.getSize(new THREE5.Vector3()).length(), sig = diag * 0.5 / Math.sqrt(n);
   const r = alloc(n, "cloud");
   for (let i = 0; i < n; i++) {
     r.pos[i * 3] = pa.getX(i);
@@ -2547,7 +2891,7 @@ async function loadSplatFiles(files, log) {
   return { raw, name: main.name, rot: raw.kind === "3dgs" ? 2 : 1 };
 }
 function prepareSplats(raw, rotSteps, normalize) {
-  const q = new THREE4.Quaternion().setFromAxisAngle(new THREE4.Vector3(1, 0, 0), -rotSteps * Math.PI / 2);
+  const q = new THREE5.Quaternion().setFromAxisAngle(new THREE5.Vector3(1, 0, 0), -rotSteps * Math.PI / 2);
   const a = -rotSteps * Math.PI / 2, ca = Math.round(Math.cos(a)), sa = Math.round(Math.sin(a));
   const n0 = raw.n, stride = Math.max(1, Math.ceil(n0 / MAX_SPLATS));
   let cx = 0, cy = 0, cz = 0, k = 1;
@@ -2571,7 +2915,7 @@ function prepareSplats(raw, rotSteps, normalize) {
   }
   const cap = Math.ceil(n0 / stride), TH = Math.max(1, Math.ceil(cap / TW)), sz = TW * TH * 4;
   const A = new Float32Array(sz), B = new Float32Array(sz), C = new Float32Array(sz), D = new Float32Array(sz), centers = new Float32Array(cap * 3);
-  const qi = new THREE4.Quaternion();
+  const qi = new THREE5.Quaternion();
   let n = 0;
   for (let i = 0; i < n0; i += stride) {
     const x0 = raw.pos[i * 3], y0 = raw.pos[i * 3 + 1], z0 = raw.pos[i * 3 + 2];
@@ -2606,7 +2950,7 @@ function prepareSplats(raw, rotSteps, normalize) {
 
 // src/versions/v2_ryo_3dgs.js
 var GEN_NAME = "generated: mineral bust";
-var AXES2 = { x: new THREE5.Vector3(1, 0, 0), y: new THREE5.Vector3(0, 1, 0), z: new THREE5.Vector3(0, 0, 1) };
+var AXES2 = { x: new THREE6.Vector3(1, 0, 0), y: new THREE6.Vector3(0, 1, 0), z: new THREE6.Vector3(0, 0, 1) };
 function createV2(core2) {
   const VP = {
     stretch: 1,
@@ -2618,7 +2962,7 @@ function createV2(core2) {
     sliceDepth: 0.05,
     layers: { splats: true, overlay: true }
   };
-  const keep = { raw: null, name: GEN_NAME, packed: null, gen: null, q: new THREE5.Quaternion() };
+  const keep = { raw: null, name: GEN_NAME, packed: null, gen: null, q: new THREE6.Quaternion() };
   let S = null, loading = false;
   const log = { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) };
   const mod = {
@@ -2751,7 +3095,7 @@ function createV2(core2) {
       if (S) S.cut();
     },
     orient(axis, deg) {
-      keep.q.premultiply(new THREE5.Quaternion().setFromAxisAngle(AXES2[axis], deg * Math.PI / 180));
+      keep.q.premultiply(new THREE6.Quaternion().setFromAxisAngle(AXES2[axis], deg * Math.PI / 180));
       if (S) S.applyOrient();
     },
     resetOrient() {
@@ -2802,11 +3146,11 @@ function createV2(core2) {
   return mod;
 }
 function generate() {
-  const bust = buildBust(), m = new THREE5.Mesh(bust.g), sampler = new MeshSurfaceSampler2(m).build(), sn = new SimplexNoise();
+  const bust = buildBust(), m = new THREE6.Mesh(bust.g), sampler = new MeshSurfaceSampler2(m).build(), sn = new SimplexNoise();
   const N1 = 16800, N2 = 4800, N3 = 2400, n = N1 + N2 + N3;
   const r = { n, kind: "gen", pos: new Float32Array(n * 3), scale: new Float32Array(n * 3), rot: new Float32Array(n * 4), col: new Float32Array(n * 4) };
-  const p = new THREE5.Vector3(), nn = new THREE5.Vector3(), q = new THREE5.Quaternion(), qz = new THREE5.Quaternion(), j = new THREE5.Vector3();
-  const Z = new THREE5.Vector3(0, 0, 1), X = new THREE5.Vector3(1, 0, 0), L = new THREE5.Vector3(0.45, 0.8, 0.4).normalize();
+  const p = new THREE6.Vector3(), nn = new THREE6.Vector3(), q = new THREE6.Quaternion(), qz = new THREE6.Quaternion(), j = new THREE6.Vector3();
+  const Z = new THREE6.Vector3(0, 0, 1), X = new THREE6.Vector3(1, 0, 0), L = new THREE6.Vector3(0.45, 0.8, 0.4).normalize();
   const PAL = [[0.64, 0.5, 0.32], [0.42, 0.33, 0.23], [0.57, 0.59, 0.62], [0.8, 0.77, 0.7], [0.2, 0.2, 0.21], [0.5, 0.45, 0.4], [0.7, 0.58, 0.4]];
   let k = 0;
   const put = (x, y, z, sx, sy, sz, qq, cr, cg, cb, a) => {
@@ -3062,14 +3406,14 @@ function makeSorter() {
 function makeOverlay(group, PR2) {
   const MAXL = 150, MAXN = 64;
   const lp = new Float32Array(MAXL * 6), lc = new Float32Array(MAXL * 6), pp = new Float32Array(MAXN * 3);
-  const dyn = (a, s) => new THREE5.BufferAttribute(a, s).setUsage(THREE5.DynamicDrawUsage);
-  const lg = new THREE5.BufferGeometry();
+  const dyn = (a, s) => new THREE6.BufferAttribute(a, s).setUsage(THREE6.DynamicDrawUsage);
+  const lg = new THREE6.BufferGeometry();
   lg.setAttribute("position", dyn(lp, 3));
   lg.setAttribute("color", dyn(lc, 3));
-  const lines = new THREE5.LineSegments(lg, new THREE5.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE5.AdditiveBlending, depthTest: false, depthWrite: false }));
-  const pg = new THREE5.BufferGeometry();
+  const lines = new THREE6.LineSegments(lg, new THREE6.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE6.AdditiveBlending, depthTest: false, depthWrite: false }));
+  const pg = new THREE6.BufferGeometry();
   pg.setAttribute("position", dyn(pp, 3));
-  const pts = new THREE5.Points(pg, new THREE5.PointsMaterial({ color: 16777215, size: 3 * PR2, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false }));
+  const pts = new THREE6.Points(pg, new THREE6.PointsMaterial({ color: 16777215, size: 3 * PR2, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false }));
   lines.renderOrder = 2;
   pts.renderOrder = 3;
   lines.frustumCulled = pts.frustumCulled = false;
@@ -3182,13 +3526,13 @@ var PRESETS = [
   { r: 3.1, el: -0.1, fov: 30, ty: -0.45, roll: -0.18 },
   { r: 1.8, el: 0.02, fov: 44, ty: 0.25, roll: 0 }
 ];
-var SLICE_DIRS = [[0, 1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0.707, 0.707, 0], [0, 0.707, 0.707]].map((a) => new THREE5.Vector3(...a));
+var SLICE_DIRS = [[0, 1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0.707, 0.707, 0], [0, 0.707, 0.707]].map((a) => new THREE6.Vector3(...a));
 function build2(core2, VP, keep) {
   const P2 = core2.P;
   let PR2 = core2.PR, time2 = 0, dt = 0, data = null, mesh = null, geo = null, texs = [];
-  const scene = new THREE5.Scene(), camera = new THREE5.PerspectiveCamera(32, 1, 0.05, 200), group = new THREE5.Group();
+  const scene = new THREE6.Scene(), camera = new THREE6.PerspectiveCamera(32, 1, 0.05, 200), group = new THREE6.Group();
   scene.add(group);
-  const orient = new THREE5.Group();
+  const orient = new THREE6.Group();
   group.add(orient);
   const u = (v) => ({ value: v });
   const U = {
@@ -3196,7 +3540,7 @@ function build2(core2, VP, keep) {
     tB: u(null),
     tC: u(null),
     tD: u(null),
-    uViewport: u(new THREE5.Vector2(1, 1)),
+    uViewport: u(new THREE6.Vector2(1, 1)),
     uScale: u(1),
     uStretch: u(0),
     uBandSeed: u(0),
@@ -3211,26 +3555,26 @@ function build2(core2, VP, keep) {
     uSlicePhase: u(0),
     uSliceDepth: u(0.05),
     uSliceSquare: u(1),
-    uAxis: u(new THREE5.Vector3(1, 0, 0)),
-    uSliceDir: u(new THREE5.Vector3(0, 1, 0))
+    uAxis: u(new THREE6.Vector3(1, 0, 0)),
+    uSliceDir: u(new THREE6.Vector3(0, 1, 0))
   };
-  const mat = new THREE5.ShaderMaterial({
+  const mat = new THREE6.ShaderMaterial({
     uniforms: U,
     vertexShader: VS,
     fragmentShader: FS,
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    blending: THREE5.CustomBlending,
-    blendEquation: THREE5.AddEquation,
-    blendSrc: THREE5.OneFactor,
-    blendDst: THREE5.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE5.OneFactor,
-    blendDstAlpha: THREE5.OneMinusSrcAlphaFactor
+    blending: THREE6.CustomBlending,
+    blendEquation: THREE6.AddEquation,
+    blendSrc: THREE6.OneFactor,
+    blendDst: THREE6.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE6.OneFactor,
+    blendDstAlpha: THREE6.OneMinusSrcAlphaFactor
   });
   const sorter = makeSorter(), ov = makeOverlay(orient, PR2);
-  const fx = { lastHit: -9, point: 0, pulse: 0, stretch: 0, stream: 0, slice: 0, sliceSq: 1, slicePhase: 0, bandSeed: 0, bandDensity: 0.6, axis: new THREE5.Vector3(1, 0, 0), sliceDir: SLICE_DIRS[0].clone() };
-  const _q = new THREE5.Quaternion(), _mv = new THREE5.Matrix4(), _v = new THREE5.Vector3();
+  const fx = { lastHit: -9, point: 0, pulse: 0, stretch: 0, stream: 0, slice: 0, sliceSq: 1, slicePhase: 0, bandSeed: 0, bandDensity: 0.6, axis: new THREE6.Vector3(1, 0, 0), sliceDir: SLICE_DIRS[0].clone() };
+  const _q = new THREE6.Quaternion(), _mv = new THREE6.Matrix4(), _v = new THREE6.Vector3();
   let wasHeld = false;
   function setData(d) {
     if (mesh) {
@@ -3240,22 +3584,22 @@ function build2(core2, VP, keep) {
     }
     data = d;
     const mk = (a) => {
-      const t = new THREE5.DataTexture(a, TW, d.TH, THREE5.RGBAFormat, THREE5.FloatType);
-      t.minFilter = t.magFilter = THREE5.NearestFilter;
+      const t = new THREE6.DataTexture(a, TW, d.TH, THREE6.RGBAFormat, THREE6.FloatType);
+      t.minFilter = t.magFilter = THREE6.NearestFilter;
       t.needsUpdate = true;
       return t;
     };
     texs = [mk(d.A), mk(d.B), mk(d.C), mk(d.D)];
     [U.tA.value, U.tB.value, U.tC.value, U.tD.value] = texs;
-    geo = new THREE5.InstancedBufferGeometry();
-    geo.setAttribute("position", new THREE5.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    geo = new THREE6.InstancedBufferGeometry();
+    geo.setAttribute("position", new THREE6.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     const order = new Float32Array(d.n);
     for (let i = 0; i < d.n; i++) order[i] = i;
-    const attr = new THREE5.InstancedBufferAttribute(order, 1).setUsage(THREE5.DynamicDrawUsage);
+    const attr = new THREE6.InstancedBufferAttribute(order, 1).setUsage(THREE6.DynamicDrawUsage);
     geo.setAttribute("aIdx", attr);
     geo.instanceCount = d.n;
-    mesh = new THREE5.Mesh(geo, mat);
+    mesh = new THREE6.Mesh(geo, mat);
     mesh.frustumCulled = false;
     orient.add(mesh);
     sorter.init(d.centers, d.n, attr);
@@ -3434,10 +3778,9 @@ function build2(core2, VP, keep) {
 }
 
 // src/versions/v3_topo_lab.js
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 import { ConvexHull as ConvexHull2 } from "three/addons/math/ConvexHull.js";
-var AXES3 = { x: new THREE6.Vector3(1, 0, 0), y: new THREE6.Vector3(0, 1, 0), z: new THREE6.Vector3(0, 0, 1) };
-var IMG_EXT = ["png", "jpg", "jpeg", "webp"];
+var AXES3 = { x: new THREE7.Vector3(1, 0, 0), y: new THREE7.Vector3(0, 1, 0), z: new THREE7.Vector3(0, 0, 1) };
 var MAX_PTS = 2e4;
 var LINK_PTS = 3e3;
 var MAX_KNN = LINK_PTS * 8;
@@ -3474,7 +3817,7 @@ function createV3(core2) {
     B3: { max_branch_dist: 0.4, root_pulse_sync: true },
     layers: { grid: true, points: true, knn: true, hull: true, mst: true, hud: true }
   };
-  const keep = { q: new THREE6.Quaternion(), mesh: null, meshName: "", img: null, imgName: "", bust: null };
+  const keep = { q: new THREE7.Quaternion(), cur: 0, geo: /* @__PURE__ */ new Map() };
   let S = null, loading = false;
   const pipeline = () => {
     const links = Object.keys(B_LINK).filter((k) => VP.b[k]).map((k) => `${B_LINK[k].id}: ${B_LINK[k].name}`);
@@ -3492,7 +3835,7 @@ function createV3(core2) {
   const dimA = (id) => () => VP.a !== id;
   const dimB = (k) => () => !VP.b[k];
   const R2 = (obj, key, label, min, max, step, dec, help, dim) => ({ t: "range", obj, key, label, min, max, step, dec, help, dim, on: touch });
-  const srcName = () => VP.a === "A.1" || VP.a === "A.4" ? keep.meshName || "procedural bust" : VP.a === "A.2" ? keep.imgName || "bust depth render" : VP.A3.attractor;
+  const srcName = () => VP.a === "A.3" ? VP.A3.attractor : (VP.a === "A.2" && Library.get(keep.cur).kind !== "image" ? "depth render of " : "") + Library.get(keep.cur).name;
   const mod = {
     id: "v3",
     name: "topo_lab",
@@ -3500,7 +3843,7 @@ function createV3(core2) {
     label: "v3 :: topo_lab",
     params: VP,
     accept: [...MESH_EXT, ...IMG_EXT],
-    load: { formats: "obj glb gltf ply stl (A.1 / A.4) \xB7 png jpg webp depth map (A.2)", accept: ".glb,.gltf,.bin,.obj,.ply,.stl,.png,.jpg,.jpeg,.webp", unit: "points", defaultLabel: "procedural bust" },
+    load: { formats: "obj glb gltf ply stl (A.1 / A.4) \xB7 images as depth maps (A.2)", accept: ".glb,.gltf,.bin,.obj,.ply,.stl," + IMG_EXT.map((e) => "." + e).join(","), unit: "points", defaultLabel: "procedural bust" },
     keys: "",
     state: VP,
     ui: {
@@ -3593,8 +3936,17 @@ function createV3(core2) {
       ]
     },
     info: () => ({ name: `${A_GEN[VP.a].name} \u2014 ${srcName()}`, count: S ? S.count() : 0 }),
+    morph: {
+      to(id) {
+        if (S) S.morphTo(id);
+        else keep.cur = id;
+        core2.syncUI();
+      },
+      target: () => S ? S.morphTarget() : keep.cur,
+      status: () => S ? S.morphStatus() : Library.get(keep.cur).name
+    },
     init() {
-      S = build3(core2, VP, keep, pipeline);
+      S = build3(core2, VP, keep, pipeline, custom);
     },
     update(t, a) {
       if (S) S.update(t, a);
@@ -3622,7 +3974,7 @@ function createV3(core2) {
       if (S) S.cut();
     },
     orient(axis, deg) {
-      keep.q.premultiply(new THREE6.Quaternion().setFromAxisAngle(AXES3[axis], deg * Math.PI / 180));
+      keep.q.premultiply(new THREE7.Quaternion().setFromAxisAngle(AXES3[axis], deg * Math.PI / 180));
       if (S) S.applyOrient();
     },
     resetOrient() {
@@ -3633,10 +3985,7 @@ function createV3(core2) {
       VP.preset = "LiDAR_Surface";
       VP.a = "A.1";
       Object.assign(VP.b, PRESETS2.LiDAR_Surface.b);
-      keep.mesh = null;
-      keep.meshName = "";
-      keep.img = null;
-      keep.imgName = "";
+      keep.cur = 0;
       keep.q.identity();
       if (S) {
         S.applyOrient();
@@ -3647,29 +3996,30 @@ function createV3(core2) {
     },
     async onDrop(files) {
       if (loading) return;
-      const imgs = files.filter((f) => IMG_EXT.includes(extOf(f.name)));
-      const meshes = files.filter((f) => !imgs.includes(f));
+      const imgs = files.filter(isImage), meshes = files.filter((f) => !isImage(f));
       loading = true;
       try {
+        let e;
         if (meshes.length) {
           const t0 = performance.now();
           const r = await loadMeshFiles(meshes, { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) });
-          keep.mesh = prepareMeshGeometry(r.src, r.rot);
-          keep.meshName = r.name;
-          if (VP.a !== "A.4") VP.a = "A.1";
-          core2.note(`/load  ${r.name} \u2192 ${VP.a} ${((performance.now() - t0) / 1e3).toFixed(1)}s`);
-        } else if (imgs.length) {
-          keep.img = await readLuma(imgs[0]);
-          keep.imgName = imgs[0].name;
-          VP.a = "A.2";
-          core2.note(`/load  ${imgs[0].name} \u2192 A.2 ${keep.img.w}\xD7${keep.img.h}`);
+          e = Library.addMesh(r);
+          core2.note(`/load  ${r.name} ${((performance.now() - t0) / 1e3).toFixed(1)}s`);
+        }
+        for (const f of imgs) {
+          e = Library.addImage(await readImage(f), f.name);
+          core2.note(`/load  image ${f.name} \u2192 A.2`);
+        }
+        core2.dropUI(null);
+        core2.rebuildUI();
+        if (e) {
+          if (S) S.morphTo(e.id, !core2.P.morph.onLoad);
+          else {
+            keep.cur = e.id;
+            VP.a = e.kind === "image" ? "A.2" : VP.a === "A.3" ? "A.1" : VP.a;
+          }
         }
         if (custom()) VP.preset = "custom";
-        core2.dropUI(null);
-        if (S) {
-          S.sources();
-          S.state();
-        }
       } catch (err) {
         console.error(err);
         const m = String(err && err.message || err);
@@ -3686,20 +4036,6 @@ function createV3(core2) {
     }
   };
   return mod;
-}
-async function readLuma(file) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 200 / Math.max(bmp.width, bmp.height));
-  const w = Math.max(2, Math.round(bmp.width * k)), h = Math.max(2, Math.round(bmp.height * k));
-  const cv = document.createElement("canvas");
-  cv.width = w;
-  cv.height = h;
-  const cx = cv.getContext("2d", { willReadFrequently: true });
-  cx.drawImage(bmp, 0, 0, w, h);
-  bmp.close && bmp.close();
-  const d = cx.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255 * (d[i * 4 + 3] / 255);
-  return { w, h, L };
 }
 var PERM = new Uint8Array(512);
 {
@@ -4053,28 +4389,28 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`
 );
-function build3(core2, VP, keep, pipeline) {
+function build3(core2, VP, keep, pipeline, custom) {
   const P2 = core2.P;
   let time2 = 0, dt = 0;
-  const scene = new THREE6.Scene(), camera = new THREE6.PerspectiveCamera(34, 1, 0.05, 100);
-  const group = new THREE6.Group();
+  const scene = new THREE7.Scene(), camera = new THREE7.PerspectiveCamera(34, 1, 0.05, 100);
+  const group = new THREE7.Group();
   scene.add(group);
-  const orient = new THREE6.Group();
+  const orient = new THREE7.Group();
   group.add(orient);
-  const inner = new THREE6.Group();
+  const inner = new THREE7.Group();
   orient.add(inner);
-  const grid = new THREE6.GridHelper(6, 30, 3815994, 1842204);
+  const grid = new THREE7.GridHelper(6, 30, 3815994, 1842204);
   grid.position.y = -1.3;
   scene.add(grid);
   const axPos = new Float32Array([0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0.5]);
   const axCol = new Float32Array([1, 0.1, 0.1, 1, 0.1, 0.1, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4]);
-  const axg = new THREE6.BufferGeometry();
-  axg.setAttribute("position", new THREE6.BufferAttribute(axPos, 3));
-  axg.setAttribute("color", new THREE6.BufferAttribute(axCol, 3));
-  const axes = new THREE6.LineSegments(axg, new THREE6.LineBasicMaterial({ vertexColors: true }));
+  const axg = new THREE7.BufferGeometry();
+  axg.setAttribute("position", new THREE7.BufferAttribute(axPos, 3));
+  axg.setAttribute("color", new THREE7.BufferAttribute(axCol, 3));
+  const axes = new THREE7.LineSegments(axg, new THREE7.LineBasicMaterial({ vertexColors: true }));
   axes.position.set(-2.6, -1.3, -2.6);
   scene.add(axes);
-  const box = new THREE6.LineSegments(new THREE6.EdgesGeometry(new THREE6.BoxGeometry(2.6, 2.6, 2.6)), new THREE6.LineBasicMaterial({ color: 2500134 }));
+  const box = new THREE7.LineSegments(new THREE7.EdgesGeometry(new THREE7.BoxGeometry(2.6, 2.6, 2.6)), new THREE7.LineBasicMaterial({ color: 2500134 }));
   scene.add(box);
   const pos = new Float32Array(MAX_PTS * 3), aR = new Float32Array(MAX_PTS * 3), aI = new Float32Array(MAX_PTS);
   for (let i = 0; i < MAX_PTS; i++) {
@@ -4083,26 +4419,26 @@ function build3(core2, VP, keep, pipeline) {
     aR[i * 3 + 1] = rand();
     aR[i * 3 + 2] = rand();
   }
-  const pg = new THREE6.BufferGeometry();
-  const pAttr = new THREE6.BufferAttribute(pos, 3).setUsage(THREE6.DynamicDrawUsage);
+  const pg = new THREE7.BufferGeometry();
+  const pAttr = new THREE7.BufferAttribute(pos, 3).setUsage(THREE7.DynamicDrawUsage);
   pg.setAttribute("position", pAttr);
-  pg.setAttribute("aR", new THREE6.BufferAttribute(aR, 3));
-  pg.setAttribute("aI", new THREE6.BufferAttribute(aI, 1));
-  pg.boundingSphere = new THREE6.Sphere(new THREE6.Vector3(), 50);
+  pg.setAttribute("aR", new THREE7.BufferAttribute(aR, 3));
+  pg.setAttribute("aI", new THREE7.BufferAttribute(aI, 1));
+  pg.boundingSphere = new THREE7.Sphere(new THREE7.Vector3(), 50);
   const pU = { uSize: { value: 2 * core2.PR }, uKick: { value: 0 }, uTime: { value: 0 }, uTrail: { value: 0 }, uHead: { value: 0 }, uCnt: { value: 1 }, uScan: { value: 9 }, uScanOn: { value: 0 }, uFlash: { value: 0 } };
-  const pts = new THREE6.Points(pg, new THREE6.ShaderMaterial({ uniforms: pU, vertexShader: PT_VS, fragmentShader: PT_FS, depthTest: false, blending: THREE6.AdditiveBlending, transparent: true }));
+  const pts = new THREE7.Points(pg, new THREE7.ShaderMaterial({ uniforms: pU, vertexShader: PT_VS, fragmentShader: PT_FS, depthTest: false, blending: THREE7.AdditiveBlending, transparent: true }));
   pts.frustumCulled = false;
   inner.add(pts);
   function linkLayer(max, alpha) {
     const ps = new Float32Array(max * 6), cs = new Float32Array(max * 8), ij = new Uint32Array(max * 2);
-    const g = new THREE6.BufferGeometry();
-    const pa = new THREE6.BufferAttribute(ps, 3).setUsage(THREE6.DynamicDrawUsage), ca = new THREE6.BufferAttribute(cs, 4).setUsage(THREE6.DynamicDrawUsage);
+    const g = new THREE7.BufferGeometry();
+    const pa = new THREE7.BufferAttribute(ps, 3).setUsage(THREE7.DynamicDrawUsage), ca = new THREE7.BufferAttribute(cs, 4).setUsage(THREE7.DynamicDrawUsage);
     g.setAttribute("position", pa);
     g.setAttribute("aC", ca);
     g.setDrawRange(0, 0);
-    g.boundingSphere = new THREE6.Sphere(new THREE6.Vector3(), 50);
+    g.boundingSphere = new THREE7.Sphere(new THREE7.Vector3(), 50);
     const U = { uAlpha: { value: alpha }, uFlash: { value: 0 }, uPulse: { value: -1 } };
-    const mesh = new THREE6.LineSegments(g, new THREE6.ShaderMaterial({ uniforms: U, vertexShader: LN_VS, fragmentShader: LN_FS, depthTest: false, blending: THREE6.AdditiveBlending, transparent: true }));
+    const mesh = new THREE7.LineSegments(g, new THREE7.ShaderMaterial({ uniforms: U, vertexShader: LN_VS, fragmentShader: LN_FS, depthTest: false, blending: THREE7.AdditiveBlending, transparent: true }));
     mesh.frustumCulled = false;
     inner.add(mesh);
     const L = {
@@ -4178,27 +4514,124 @@ function build3(core2, VP, keep, pipeline) {
     life: new Float32Array(CURL_N),
     seedN: 0,
     seed: null,
-    norm: { c: new THREE6.Vector3(), s: 1, tc: new THREE6.Vector3(), ts: 1 },
+    norm: { c: new THREE7.Vector3(), s: 1, tc: new THREE7.Vector3(), ts: 1 },
     lastA: ""
   };
-  function meshSrc() {
-    if (keep.mesh) return keep.mesh.g;
-    if (!keep.bust) keep.bust = buildBust().g;
-    return keep.bust;
+  function meshSrc(id = keep.cur) {
+    if (!Library.entries.some((e) => e.id === id)) id = 0;
+    let r = keep.geo.get(id);
+    if (!r) {
+      r = entryGeometry(Library.get(id));
+      keep.geo.set(id, r);
+    }
+    return r.g;
   }
   function sources() {
     G.seed = null;
     G.sig = "";
     G.lastA = "";
   }
-  function genA1() {
-    const target = Math.round(lerp(400, 12e3, VP.A1.surface_density));
-    G.n = sampleSurface(meshSrc(), Math.min(MAX_PTS, target), VP.A1.min_radius, pos);
+  const sigOf = (A) => A === "A.1" ? `1:${keep.cur}:${VP.A1.surface_density}:${VP.A1.min_radius}` : `2:${keep.cur}:${VP.A2.z_extrusion}:${VP.A2.luma_culling}`;
+  const MO = { on: false, t: 0, to: 0, a: "A.1", nFrom: 0, nTo: 0, from: new Float32Array(MAX_PTS * 3), dst: new Float32Array(MAX_PTS * 3), d: new Float32Array(MAX_PTS), r: new Float32Array(MAX_PTS) };
+  for (let i = 0; i < MAX_PTS; i++) MO.r[i] = rand();
+  const MW = 0.5;
+  function morphTo(id, instant) {
+    if (!Library.entries.some((e2) => e2.id === id)) id = 0;
+    const e = Library.get(id);
+    const tg = e.kind === "image" ? "A.2" : VP.a === "A.3" ? "A.1" : VP.a;
+    let n = G.n;
+    if (MO.on) {
+      stepMorph(true);
+      n = MO.nTo;
+    }
+    const s = VP.a === "A.3" && !MO.on && G.norm.s > 0 ? G.norm.s : 1, c = VP.a === "A.3" && !MO.on ? G.norm.c : null;
+    const from = new Float32Array(Math.max(1, n) * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) from[i * 3 + k] = c ? (pos[i * 3 + k] - c.getComponent(k)) * s : pos[i * 3 + k];
+    keep.cur = id;
+    const prevA = VP.a;
+    VP.a = tg;
+    const tmp = new Float32Array(MAX_PTS * 3);
+    const nTo = tg === "A.1" ? genA1(tmp, id) : tg === "A.2" ? genA2(tmp, id) : sampleSurface(meshSrc(id), CURL_N, 0.012, tmp);
+    if (custom()) VP.preset = "custom";
+    if (instant || core2.P.morph.time < 0.21 || n < 2) {
+      MO.on = false;
+      pos.set(tmp.subarray(0, nTo * 3));
+      finishMorph(tg, nTo, prevA);
+      return;
+    }
+    MO.from.set(sortY(from, n));
+    MO.nFrom = n;
+    MO.dst.set(sortY(tmp, nTo));
+    MO.nTo = nTo;
+    let x0 = Infinity, x1 = -Infinity;
+    for (let i = 0; i < nTo; i++) {
+      x0 = Math.min(x0, MO.dst[i * 3]);
+      x1 = Math.max(x1, MO.dst[i * 3]);
+    }
+    const dir = rand() < 0.5;
+    for (let i = 0; i < nTo; i++) {
+      const u = (MO.dst[i * 3] - x0) / (x1 - x0 || 1);
+      MO.d[i] = clamp((dir ? u : 1 - u) * 0.8 + rand() * 0.2, 0, 1);
+    }
+    MO.on = true;
+    MO.t = 0;
+    MO.to = id;
+    MO.a = tg;
+    pU.uTrail.value = 0;
+    inner.position.set(0, 0, 0);
+    inner.scale.setScalar(1);
+    core2.glitch(0.5 + 0.5 * core2.P.morph.stretch);
+    state();
+    core2.syncUI();
   }
-  function genA2() {
-    let d = keep.img;
+  function stepMorph(freeze) {
+    if (!freeze) MO.t = Math.min(1, MO.t + dt / Math.max(0.2, core2.P.morph.time));
+    const st = core2.P.morph.stretch, F = MO.from, D = MO.dst, nf = MO.nFrom;
+    for (let i = 0; i < MO.nTo; i++) {
+      const l = clamp((MO.t - MO.d[i] * (1 - MW)) / MW, 0, 1), e = l * l * (3 - 2 * l), m = Math.sin(Math.PI * l);
+      const j = Math.min(nf - 1, Math.floor(i * nf / MO.nTo)) * 3, o = i * 3;
+      pos[o] = F[j] + (D[o] - F[j]) * e + (MO.r[i] - 0.5) * m * st * 2.6;
+      pos[o + 1] = F[j + 1] + (D[o + 1] - F[j + 1]) * e;
+      pos[o + 2] = F[j + 2] + (D[o + 2] - F[j + 2]) * e;
+    }
+    G.n = MO.nTo;
+    pAttr.needsUpdate = true;
+    if (!freeze && MO.t >= 1) {
+      pos.set(D.subarray(0, MO.nTo * 3));
+      MO.on = false;
+      finishMorph(MO.a, MO.nTo);
+    }
+  }
+  function finishMorph(tg, nTo) {
+    VP.a = tg;
+    G.n = nTo;
+    G.lastA = tg;
+    G.attr = null;
+    G.norm.s = 0;
+    pU.uTrail.value = 0;
+    pAttr.needsUpdate = true;
+    inner.position.set(0, 0, 0);
+    inner.scale.setScalar(1);
+    if (tg === "A.4") seedA4(true);
+    else {
+      G.sig = sigOf(tg);
+      G.dirty = false;
+    }
+    G.linkDirty = true;
+    if (custom()) VP.preset = "custom";
+    state();
+    core2.syncUI();
+  }
+  const morphStatus = () => MO.on ? `${Math.round(MO.t * 100)}% \u2192 ${Library.get(MO.to).name}` : Library.get(keep.cur).name;
+  function genA1(out = pos, id = keep.cur) {
+    const target = Math.round(lerp(400, 12e3, VP.A1.surface_density));
+    return sampleSurface(meshSrc(id), Math.min(MAX_PTS, target), VP.A1.min_radius, out);
+  }
+  function genA2(out = pos, id = keep.cur) {
+    const e = Library.get(id), img = e.kind === "image";
+    let d = img ? e.img : null;
     if (!d) {
-      const g = meshSrc();
+      const g = meshSrc(id);
       if (!g.userData.depth) g.userData.depth = bustDepth(g);
       d = g.userData.depth;
     }
@@ -4212,12 +4645,12 @@ function build3(core2, VP, keep, pipeline) {
       const l = d.L[y * d.w + x];
       if (l <= cull) continue;
       if (c++ % stride || n >= MAX_PTS) continue;
-      pos[n * 3] = (x / (d.w - 1) - 0.5) * W;
-      pos[n * 3 + 1] = (0.5 - y / (d.h - 1)) * H2 - (keep.img ? 0 : 0.08);
-      pos[n * 3 + 2] = (l - 0.5) * zr;
+      out[n * 3] = (x / (d.w - 1) - 0.5) * W;
+      out[n * 3 + 1] = (0.5 - y / (d.h - 1)) * H2 - (img ? 0.19 : 0.08);
+      out[n * 3 + 2] = (l - 0.5) * zr;
       n++;
     }
-    G.n = n;
+    return n;
   }
   function resetA3() {
     G.attr = VP.A3.attractor;
@@ -4263,10 +4696,13 @@ function build3(core2, VP, keep, pipeline) {
       G.norm.c.copy(G.norm.tc);
     }
   }
-  function seedA4() {
+  function seedA4(keepPos) {
     G.seed = new Float32Array(MAX_PTS * 3);
     G.seedN = sampleSurface(meshSrc(), 8e3, 0.012, G.seed);
-    for (let i = 0; i < CURL_N; i++) spawn(i, rand());
+    for (let i = 0; i < CURL_N; i++) {
+      if (keepPos) G.life[i] = lerp(1.2, 3.6, rand()) * rand();
+      else spawn(i, rand());
+    }
     G.n = CURL_N;
   }
   function spawn(i, lifePhase) {
@@ -4293,7 +4729,7 @@ function build3(core2, VP, keep, pipeline) {
     }
     G.n = CURL_N;
   }
-  const lp = new Float32Array(LINK_PTS * 3), lIdx = new Int32Array(LINK_PTS), hullV = Array.from({ length: LINK_PTS }, () => new THREE6.Vector3());
+  const lp = new Float32Array(LINK_PTS * 3), lIdx = new Int32Array(LINK_PTS), hullV = Array.from({ length: LINK_PTS }, () => new THREE7.Vector3());
   const stat = { knn: 0, hull: 0, red: 0, mst: 0, roots: 0 };
   function rebuildLinks() {
     const t0 = performance.now();
@@ -4490,55 +4926,58 @@ function build3(core2, VP, keep, pipeline) {
     G.kick *= Math.exp(-dt / 0.1);
     G.hullFlash *= Math.exp(-dt / 0.25);
     G.visc *= Math.exp(-dt / 0.7);
-    const A = VP.a, dynamic = A === "A.3" || A === "A.4";
-    if (A !== G.lastA) {
-      G.lastA = A;
-      G.dirty = true;
-      G.sig = "";
-      pU.uTrail.value = 0;
-      G.attr = null;
-      G.norm.s = 0;
-      if (A === "A.4") G.seed = null;
-    }
-    if (A === "A.1" || A === "A.2") {
-      const sig = A === "A.1" ? `1:${VP.A1.surface_density}:${VP.A1.min_radius}` : `2:${VP.A2.z_extrusion}:${VP.A2.luma_culling}`;
-      if (sig !== G.sig) {
-        G.sig = sig;
+    const A = VP.a, dynamic = MO.on || A === "A.3" || A === "A.4";
+    if (MO.on) stepMorph();
+    else {
+      if (A !== G.lastA) {
+        G.lastA = A;
         G.dirty = true;
+        G.sig = "";
+        pU.uTrail.value = 0;
+        G.attr = null;
+        G.norm.s = 0;
+        if (A === "A.4") G.seed = null;
       }
-      if (G.dirty && time2 - G.tGen > 0.08) {
-        (A === "A.1" ? genA1 : genA2)();
-        G.dirty = false;
-        G.tGen = time2;
-        G.linkDirty = true;
+      if (A === "A.1" || A === "A.2") {
+        const sig = sigOf(A);
+        if (sig !== G.sig) {
+          G.sig = sig;
+          G.dirty = true;
+        }
+        if (G.dirty && time2 - G.tGen > 0.08) {
+          G.n = (A === "A.1" ? genA1 : genA2)();
+          G.dirty = false;
+          G.tGen = time2;
+          G.linkDirty = true;
+          pAttr.needsUpdate = true;
+        }
+        inner.position.set(0, 0, 0);
+        inner.scale.setScalar(1);
+      } else if (A === "A.3") {
+        if (G.attr !== VP.A3.attractor) resetA3();
+        if (G.head >= (VP.A3.trail_length | 0)) {
+          G.head = 0;
+          G.filled = Math.min(G.filled, VP.A3.trail_length | 0);
+        }
+        stepA3();
         pAttr.needsUpdate = true;
+        G.dirty = false;
+        if (time2 - G.tGen > 0.3 || G.norm.s === 0) {
+          normA3();
+          G.tGen = time2;
+        }
+        const k = 1 - Math.exp(-dt / 0.6);
+        G.norm.s += (G.norm.ts - G.norm.s) * k;
+        G.norm.c.lerp(G.norm.tc, k);
+        inner.scale.setScalar(G.norm.s);
+        inner.position.copy(G.norm.c).multiplyScalar(-G.norm.s);
+      } else {
+        stepA4();
+        pAttr.needsUpdate = true;
+        G.dirty = false;
+        inner.position.set(0, 0, 0);
+        inner.scale.setScalar(1);
       }
-      inner.position.set(0, 0, 0);
-      inner.scale.setScalar(1);
-    } else if (A === "A.3") {
-      if (G.attr !== VP.A3.attractor) resetA3();
-      if (G.head >= (VP.A3.trail_length | 0)) {
-        G.head = 0;
-        G.filled = Math.min(G.filled, VP.A3.trail_length | 0);
-      }
-      stepA3();
-      pAttr.needsUpdate = true;
-      G.dirty = false;
-      if (time2 - G.tGen > 0.3 || G.norm.s === 0) {
-        normA3();
-        G.tGen = time2;
-      }
-      const k = 1 - Math.exp(-dt / 0.6);
-      G.norm.s += (G.norm.ts - G.norm.s) * k;
-      G.norm.c.lerp(G.norm.tc, k);
-      inner.scale.setScalar(G.norm.s);
-      inner.position.copy(G.norm.c).multiplyScalar(-G.norm.s);
-    } else {
-      stepA4();
-      pAttr.needsUpdate = true;
-      G.dirty = false;
-      inner.position.set(0, 0, 0);
-      inner.scale.setScalar(1);
     }
     if (G.linkDirty && time2 - G.tLink > 0.08 || dynamic && time2 - G.tLink > 0.25) rebuildLinks();
     else if (dynamic) {
@@ -4592,14 +5031,30 @@ function build3(core2, VP, keep, pipeline) {
   }
   applyOrient();
   state();
-  return { update, render: render2, resize: resize2, trig, seq, cut, applyOrient, state, sources, stats, count: () => G.n, dispose };
+  return {
+    update,
+    render: render2,
+    resize: resize2,
+    trig,
+    seq,
+    cut,
+    applyOrient,
+    state,
+    sources,
+    stats,
+    count: () => G.n,
+    dispose,
+    morphTo,
+    morphTarget: () => MO.on ? MO.to : keep.cur,
+    morphStatus
+  };
 }
 
 // src/versions/index.js
 var VERSION_FACTORIES = [createV1, createV2, createV3];
 
 // src/main.js
-var BUILD = "3.1.1";
+var BUILD = "3.2";
 var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 var AUDIO_EXT = ["wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "aif", "aiff", "opus", "webm"];
 var AUDIO_ACCEPT = AUDIO_EXT.map((e) => "." + e).join(",") + ",audio/*";
@@ -4617,7 +5072,7 @@ var P = {
   delFb: 0.42,
   // fx returns
   fx: { sub: { rev: 0, del: 0 }, click: { rev: 0, del: 1 }, noise: { rev: 1, del: 0 }, fm: { rev: 1, del: 0 }, air: { rev: 1, del: 0 }, smp: { rev: 1, del: 1 } },
-  glitch: 0.65,
+  glitch: 1,
   mono: false,
   keepRed: true,
   invCh: false,
@@ -4626,22 +5081,44 @@ var P = {
   camCut: true,
   orbit: 1,
   spin: 1,
-  rotStep: 90
+  rotStep: 90,
   // camera & orientation
+  morph: { time: 2.5, stretch: 0.75, auto: "off", onLoad: true }
+  // morphing (v1 / v3)
 };
 var keys = { S: false };
 var engine = new AudioEngine(P);
-var renderer = new THREE7.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
-renderer.outputColorSpace = THREE7.LinearSRGBColorSpace;
+var renderer = new THREE8.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
+renderer.outputColorSpace = THREE8.LinearSRGBColorSpace;
 renderer.setClearColor(0, 1);
-var rtOut = new THREE7.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE7.LinearFilter, magFilter: THREE7.LinearFilter });
+var rtOut = new THREE8.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE8.LinearFilter, magFilter: THREE8.LinearFilter });
 var final = fullscreenPass(
-  { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 } },
+  { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 }, uGl: { value: 0 }, uSeed: { value: 0 }, uFade: { value: 1 } },
   /* glsl */
   `
-  uniform sampler2D tIn; uniform float uInvert,uMono,uKeepRed; varying vec2 vUv;
+  uniform sampler2D tIn; uniform float uInvert,uMono,uKeepRed,uGl,uSeed,uFade; varying vec2 vUv;
+  float h11(float n){return fract(sin(n)*43758.5453123);}
+  float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
   void main(){
-    vec3 col=clamp(texture2D(tIn,vUv).rgb,0.0,1.0);
+    vec2 uv=vUv; float g=uGl, tear=0.0, inv=0.0;
+    if(g>0.001){
+      float nb=floor(mix(14.0,96.0,h11(uSeed)));
+      float band=floor(vUv.y*nb), hb=h11(band*1.37+uSeed);
+      if(hb<0.2*g){ uv.x+=(h11(band*9.1+uSeed*2.0)-0.5)*0.42*g; tear=1.0; }             // torn horizontal bands
+      vec2 grid=vec2(floor(mix(3.0,16.0,h11(uSeed+3.0))),floor(mix(5.0,42.0,h11(uSeed+5.0))));
+      vec2 cell=floor(vUv*grid); float hc=h21(cell+uSeed);
+      if(hc<0.11*g) uv+=(vec2(h21(cell*1.3+uSeed),h21(cell*2.1+uSeed))-0.5)*vec2(0.5,0.18)*g;   // displaced / copied blocks
+      if(hc<0.022*g) inv=1.0;
+      if(h11(band*4.7+uSeed*3.0)<0.1*g) uv.x=mix(uv.x,h11(band*2.3+uSeed),0.94);          // smeared lines (one column stretched)
+      uv=fract(uv);
+    }
+    vec3 col=clamp(texture2D(tIn,uv).rgb,0.0,1.0);
+    if(g>0.001){
+      col.r=max(col.r,texture2D(tIn,fract(uv+vec2(0.018*g*tear,0.0))).r*tear);                // red channel tear
+      float ln=step(1.0-0.03*g,h11(floor(vUv.y*380.0)+uSeed*7.0));
+      col=mix(col,vec3(h11(floor(vUv.x*64.0)+uSeed)),ln*0.55);                                  // noise lines
+      col=mix(col,1.0-col,inv);
+    }
     float redness=(col.r-max(col.g,col.b))/max(col.r,1e-3);
     float grayRed=step(abs(col.g-col.b),0.03)*step(col.g,col.r+0.001);
     float isRed=max(grayRed,smoothstep(0.55,0.8,redness))*uKeepRed;
@@ -4649,7 +5126,7 @@ var final = fullscreenPass(
     float m=min(col.r,min(col.g,col.b)), c=max(col.r-m,0.0);
     vec3 keepRed=vec3(1.0-m-c)+c*vec3(1.0,0.1,0.1);
     col=mix(col,mix(1.0-col,keepRed,isRed),uInvert);
-    gl_FragColor=vec4(col,1.0);
+    gl_FragColor=vec4(col*uFade,1.0);
   }`
 );
 var PR = 1;
@@ -4808,7 +5285,7 @@ function render(box, items, obj) {
       out.ctl.push(upd);
       out.reads.push(upd);
     } else if (it.t === "buttons") {
-      el.className = "btns";
+      el.className = it.wrap ? "btns wrap" : "btns";
       for (const b of it.items) {
         const x = document.createElement("button");
         x.type = "button";
@@ -4820,11 +5297,13 @@ function render(box, items, obj) {
         }
         x.addEventListener("click", () => {
           b.on();
+          syncUI();
           x.blur();
         });
         el.appendChild(x);
         out.ctl.push(() => {
           x.textContent = label();
+          if (b.active) x.setAttribute("aria-pressed", !!b.active());
         });
       }
     } else if (it.t === "drop") {
@@ -4994,7 +5473,7 @@ function syncUI() {
   for (const s of [...staticUI, ...versionUI]) for (const f of s.ctl) f();
 }
 var core = {
-  THREE: THREE7,
+  THREE: THREE8,
   renderer,
   engine,
   P,
@@ -5002,6 +5481,9 @@ var core = {
   note,
   dropUI,
   syncUI,
+  rebuildUI,
+  Library,
+  glitch: (a) => glitchHit(a),
   get time() {
     return time;
   },
@@ -5196,10 +5678,10 @@ var LOOK_UI = [
     key: "glitch",
     label: "glitchIntensity",
     min: 0,
-    max: 1,
+    max: 2,
     step: 0.01,
     dec: 2,
-    help: "Global strength of the reactions to the sound: particle kicks, block glitch, RGB split, quantise, slicing depth, overlay shake."
+    help: "Strength of the glitch and of the reactions to the sound, for every version: torn bands, displaced and copied blocks, smeared lines, red tear, noise lines on each /trig and /seq, plus particle kicks, quantise and slicing. 1 = strong, 2 = brutal."
   },
   { t: "toggle", key: "mono", label: "Monochrome", hint: "all greys", help: "Turns every colour to grey (the surgical red too, unless keep the red is on)." },
   { t: "toggle", key: "keepRed", label: "keep the red", hint: "#ff1a1a", help: "Protects the surgical red (#ff1a1a): it stays red in Monochrome and in the black / white inversion. Off = the red is greyed / inverted like everything else." },
@@ -5246,6 +5728,53 @@ function loadUI(v) {
     { t: "buttons", items: [{ label: `DEFAULT: ${v.load.defaultLabel}`, on: () => v.reset(), help: "Forget the loaded file and go back to the built-in subject." }] }
   ];
 }
+function morphUI(v) {
+  return [
+    { t: "info", label: "now", mid: () => v.morph.status(), help: "The source on screen, or the morph in progress and its progress." },
+    { t: "sub", label: "morph to" },
+    { t: "buttons", wrap: true, items: Library.entries.map((e) => ({
+      label: "\u2192 " + Library.label(e),
+      active: () => v.morph.target() === e.id,
+      on: () => v.morph.to(e.id),
+      help: `Morph the point cloud into "${e.name}". Every mesh or image you drop is added here (up to 8), for v1 and v3.`
+    })) },
+    {
+      t: "range",
+      key: "time",
+      label: "morph time",
+      min: 0.2,
+      max: 10,
+      step: 0.1,
+      dec: 1,
+      unit: "s",
+      help: "Duration of a morph. The points leave in a sweep, so each one travels for a part of this time."
+    },
+    {
+      t: "range",
+      key: "stretch",
+      label: "morph stretch",
+      min: 0,
+      max: 1,
+      step: 0.01,
+      dec: 2,
+      help: "How much the image is smeared horizontally during a morph: slit-scan stretch in v1, points drawn out into lines in v3. 0 = clean morph."
+    },
+    {
+      t: "select",
+      key: "auto",
+      label: "auto morph",
+      options: ["off", "section", "4 bars", "1 bar"],
+      help: "Morph to the next source by itself: on every new music section, every 4 bars, or every bar (needs the engine running and at least 2 sources)."
+    },
+    { t: "toggle", key: "onLoad", label: "morph on load", hint: "dropped file", help: "ON: a dropped file arrives through a morph. OFF: it replaces the subject at once." }
+  ];
+}
+function rebuildUI() {
+  if (active) {
+    buildVersionUI(active);
+    syncUI();
+  }
+}
 function buildVersionUI(v) {
   versionUI = [
     render($("secLayers"), [{
@@ -5256,8 +5785,11 @@ function buildVersionUI(v) {
     }], v.params),
     render($("secLoad"), loadUI(v), v.params),
     render($("secSource"), v.ui.source, v.params),
-    render($("secAlgo"), v.ui.algo, v.params)
+    render($("secAlgo"), v.ui.algo, v.params),
+    render($("secMorph"), v.morph ? morphUI(v) : [], P.morph)
   ];
+  $("boxMorph").style.display = v.morph ? "" : "none";
+  $("hMorph").textContent = `MORPH \u2014 ${v.id}`;
   $("hLayers").textContent = `LAYERS \u2014 ${v.id}`;
   $("hSource").textContent = `3D SOURCE \u2014 ${v.id}`;
   $("hAlgo").textContent = `ALGORITHM \u2014 ${v.id} :: ${v.tag}`;
@@ -5267,9 +5799,25 @@ function rotate(axis, sign) {
   active.orient(axis, sign * P.rotStep);
   note(`/orient  ${axis.toUpperCase()}${sign < 0 ? "-" : "+"}${P.rotStep}\xB0`);
 }
+var trans = { phase: null, t: 0, next: null, fade: 1 };
 function setVersion(id) {
   const v = VERSIONS[id];
   if (!v || v === active) return;
+  if (active && !trans.phase) {
+    trans.phase = "out";
+    trans.t = 0;
+    trans.next = id;
+    gl.env = Math.max(gl.env, 0.6);
+    gl.seed = Math.random() * 100;
+    return;
+  }
+  if (trans.phase === "out") {
+    trans.next = id;
+    return;
+  }
+  switchTo(v, id);
+}
+function switchTo(v, id) {
   if (active) active.dispose();
   active = v;
   renderer.setClearColor(0, 1);
@@ -5299,12 +5847,19 @@ $("tbTitle").addEventListener("click", () => {
   const f = $("params").classList.toggle("folded");
   $("tbFold").textContent = f ? "[+]" : "[\u2013]";
 });
+var gl = { env: 0, seed: 0 };
+function glitchHit(a) {
+  if (a > gl.env * 0.7) gl.seed = Math.random() * 100;
+  gl.env = Math.max(gl.env, a);
+}
 Bus.on("trig", (e) => {
   OSC.msg("/trig", e);
+  glitchHit(e.intensity * P.glitch * (e.accent ? 1.1 : 0.55));
   if (active) active.onTrig(e);
 });
 Bus.on("seq", (e) => {
   OSC.msg("/seq", e);
+  if (!e.stream) glitchHit(e.intensity * P.glitch * 0.45);
   if (active) active.onSeq(e);
 });
 Bus.on("drone", (e) => {
@@ -5314,7 +5869,14 @@ Bus.on("drone", (e) => {
 Bus.on("section", (e) => {
   OSC.msg("/sec", e);
   if (active && active.onSection) active.onSection(e);
+  if (P.morph.auto === "section") autoMorph();
 });
+var morphBar = 0;
+function autoMorph() {
+  if (!active || !active.morph || Library.entries.length < 2) return;
+  const i = Library.index(active.morph.target());
+  active.morph.to(Library.entries[(i + 1) % Library.entries.length].id);
+}
 var startBtn = $("start");
 var hint = $("hint");
 async function toggleEngine() {
@@ -5546,11 +6108,38 @@ function frame(now) {
     }
     audio.rms = Math.sqrt(s / engine.waveL.length);
   } else audio.rms = 0;
+  if (trans.phase === "out") {
+    trans.t += dt;
+    if (trans.t >= 0.16) {
+      switchTo(VERSIONS[trans.next], trans.next);
+      trans.phase = "in";
+      trans.t = 0;
+      trans.skip = 2;
+    }
+  } else if (trans.phase === "in") {
+    if (trans.skip > 0) trans.skip--;
+    else {
+      trans.t += dt;
+      if (trans.t >= 0.45) trans.phase = null;
+    }
+  }
+  trans.fade = trans.phase === "out" ? 1 - Math.min(1, trans.t / 0.16) : trans.phase === "in" ? trans.skip > 0 ? 0 : Math.min(1, trans.t / 0.45) ** 2 : 1;
+  if (engine.running && P.morph.auto.includes("bar")) {
+    const n = P.morph.auto === "1 bar" ? 1 : 4;
+    if (engine.bar - morphBar >= n) {
+      morphBar = engine.bar;
+      autoMorph();
+    }
+  } else morphBar = engine.bar;
   if (active) {
     active.update(time, audio);
     active.render(renderer, rtOut);
   }
   final.u.tIn.value = rtOut.texture;
+  gl.env *= Math.exp(-dt / 0.075);
+  final.u.uGl.value = Math.min(2, gl.env);
+  final.u.uSeed.value = gl.seed;
+  final.u.uFade.value = trans.fade;
   final.u.uMono.value = P.mono ? 1 : 0;
   final.u.uKeepRed.value = P.keepRed ? 1 : 0;
   final.u.uInvert.value = (P.invCh ? 1 : 0) ^ (invFrames > 0 ? 1 : 0);
