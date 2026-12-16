@@ -18,7 +18,8 @@ const GEN_NAME = 'generated: mineral bust';
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 export function createV2(core) {
-  const VP = { stretch: 1, splatScale: 1, density: 1, lines: 150, contract: .94, sliceFreq: 9, sliceDepth: .05 };
+  const VP = { stretch: 1, splatScale: 1, density: 1, lines: 150, contract: .94, sliceFreq: 9, sliceDepth: .05,
+    layers: { splats: true, overlay: true } };
   const keep = { raw: null, name: GEN_NAME, packed: null, gen: null, q: new THREE.Quaternion() };   // survives dispose()
   let S = null, loading = false;
   const log = { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) };
@@ -28,6 +29,10 @@ export function createV2(core) {
     load: { formats: '.splat · .ply (3DGS or point cloud)', accept: SPLAT_ACCEPT, unit: 'splats', defaultLabel: 'GENERATE' },
     keys: '',
     ui: {
+      layers: [
+        { key: 'splats', label: 'splats', help: 'The 3D gaussian splats themselves.' },
+        { key: 'overlay', label: 'ryo_ overlay', help: 'The tension lines, red edges and cluster nodes.' },
+      ],
       source: [
         { t: 'range', key: 'splatScale', label: 'Splat Scale', min: .2, max: 2.5, step: .01, dec: 2,
           help: 'Size multiplier of every gaussian (1 = as trained / generated). Small values turn the volume into a fine point cloud, large ones into a soft fog.' },
@@ -433,9 +438,11 @@ function build(core, VP, keep) {
   }
   function updateCam() {
     const p = CAM.pre; CAM.th += CAM.spd * dt * P.orbit;
-    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    const N = core.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;   // + mouse navigation
+    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0); camera.lookAt(0, p.ty, 0); if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r); camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS[0].fov; camera.updateProjectionMatrix();
 
@@ -497,7 +504,8 @@ function build(core, VP, keep) {
     U.uSliceAmt.value = Math.min(1, fx.slice); U.uSliceSquare.value = fx.sliceSq; U.uSlicePhase.value = fx.slicePhase;
     U.uSliceFreq.value = VP.sliceFreq; U.uSliceDepth.value = VP.sliceDepth * (.5 + G);
     U.uPoint.value = Math.min(1, fx.point); U.uScale.value = VP.splatScale; U.uDensity.value = VP.density; U.uContract.value = VP.contract; U.uPulse.value = fx.pulse;
-    ov.update(dt, VP.stretch * st * .5, U.uAxis.value, Math.round(VP.lines));
+    ov.update(dt, VP.stretch * st * .5, U.uAxis.value, VP.layers.overlay ? Math.round(VP.lines) : 0);
+    if (mesh) mesh.visible = VP.layers.splats;
     updateCam();
     camera.updateMatrixWorld(); group.updateMatrixWorld();
     _mv.multiplyMatrices(camera.matrixWorldInverse, orient.matrixWorld);

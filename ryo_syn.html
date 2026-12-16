@@ -66,6 +66,16 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad{padding:2px 8px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
+.mrow .tog{width:62px}
+.mhead span{color:#7c8794;font-size:9.5px;text-align:center}
+.mrow label{color:#c2c2c2}
+.note{padding:2px 8px 4px;color:#777;font-size:10px;line-height:1.4}
+.lrow{grid-template-columns:118px minmax(0,1fr) 48px}
+.solo{justify-self:end;width:46px;padding:2px 0;font:inherit;font-size:9.5px;color:#888;background:#111;border:1px solid #3a3a3a;cursor:pointer}
+.solo:hover{color:#fff;border-color:var(--red)}
+#c{touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
 .clip{color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #params input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:ew-resize}
 #params input[type=range]::-webkit-slider-runnable-track{height:2px;background:#5a5a5f}
@@ -105,17 +115,20 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="hdr">
       <button id="start" type="button" data-help="Starts the generative audio engine (browsers need a click before any sound). The visuals run without it; with it, every sound drives them." title="Starts the generative audio engine">INITIALIZE ENGINE</button>
       <div id="vsel" role="group" aria-label="Visual version"></div>
-      <div class="row" data-help="OSC / AUDIO SYNC flashes on each sequencer event, in sync with the sound you hear. FPS = rendered frames per second."><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led" class="led"></i><span id="lastAddr">—</span></span><span class="val"><span id="oscCount">0</span></span></div>
-      <div class="row" data-help="Rendered frames per second."><label>FPS</label><span></span><span class="val" id="fps">--</span></div>
+      <div class="row" data-help="OSC / AUDIO SYNC flashes on each sequencer event, in sync with the sound you hear. FPS = rendered frames per second."><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led" class="led"></i><span id="lastAddr">—</span></span><span class="val"><button id="trigBtn" type="button" class="tog" data-help="Fire a /trig impact now (key Space): sound + visual reaction." title="Fire a /trig impact now (key Space)">/trig</button></span></div>
+      <div class="row" data-help="Rendered frames per second · number of OSC messages received from the sequencer."><label>FPS</label><span class="dim">msgs <span id="oscCount">0</span></span><span class="val" id="fps">--</span></div>
     </div>
     <div class="box"><div class="sec">AUDIO</div><div class="body" id="secAudio"></div></div>
+    <div class="box"><div class="sec">FX — REVERB / DELAY</div><div class="body" id="secFx"></div></div>
+    <div class="box"><div class="sec">STRUCTURE</div><div class="body" id="secStruct"></div></div>
+    <div class="box ver"><div class="sec" id="hLayers">LAYERS</div><div class="body" id="secLayers"></div></div>
     <div class="box ver"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
     <div class="box ver"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
     <div class="box ver"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
     <div class="box"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
     <div id="help">Hover any parameter to see what it does. Sections with a red edge belong to the selected version.</div>
   </div>
 </div>
@@ -342,20 +355,112 @@ var AudioEngine = class {
     g.gain.linearRampToValueAtTime(0, t + dur);
     s.connect(g);
     g.connect(p);
-    p.connect(this.in);
+    p.connect(this.tr.smp);
     s.start(t, off, dur * rate + 0.01);
     s.stop(t + dur + 0.02);
   }
+  // sample mix = crossfade synth ↔ samples: 0 = pure synthesis, 1 = only samples (silence if none loaded)
   sampleOn() {
-    return this.samples.length && rand() < this.P.sampleMix;
+    return rand() < this.P.sampleMix;
+  }
+  setMix() {
+    if (!this.ctx || !this.in) return;
+    const m = this.P.sampleMix, t = this.ctx.currentTime, syn = Math.min(1, 2 * (1 - m)), smp = Math.min(1, 2 * m), dry = this.P.dry;
+    const set = (n, v) => n.gain.setTargetAtTime(v, t, 0.03);
+    set(this.in, syn * dry);
+    set(this.droneMix, syn * dry);
+    set(this.smpIn, smp * dry);
+    for (const k of ["rev", "del"]) {
+      set(this.fx[k].pre.synth, syn);
+      set(this.fx[k].pre.smp, smp);
+    }
+  }
+  /* ── reverb + delay: per-track on/off sends (matrix), wet returns, dry level ─────────────── */
+  setFX() {
+    if (!this.ctx || !this.fx) return;
+    const P2 = this.P, t = this.ctx.currentTime, F = this.fx;
+    for (const tr in this.sends) for (const k of ["rev", "del"]) this.sends[tr][k].gain.setTargetAtTime(P2.fx[tr] && P2.fx[tr][k] ? 1 : 0, t, 0.02);
+    F.rev.ret.gain.setTargetAtTime(P2.revWet * 1.4, t, 0.03);
+    F.del.ret.gain.setTargetAtTime(P2.delWet, t, 0.03);
+    const dt = Math.max(0.01, P2.delTime / 1e3);
+    F.del.l.delayTime.setTargetAtTime(dt, t, 0.05);
+    F.del.r.delayTime.setTargetAtTime(dt, t, 0.05);
+    F.del.fbL.gain.setTargetAtTime(P2.delFb, t, 0.03);
+    F.del.fbR.gain.setTargetAtTime(P2.delFb, t, 0.03);
+    if (Math.abs(F.rev.size - P2.revSize) > 0.05) {
+      F.rev.size = P2.revSize;
+      F.rev.conv.buffer = this.ir(P2.revSize);
+    }
+    this.setMix();
+  }
+  ir(sec) {
+    const c = this.ctx, n = Math.floor(sec * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < n; i++) {
+        const x = i / n, k = 0.25 + 0.7 * x;
+        lp = lp * k + (rand() * 2 - 1) * (1 - k);
+        d[i] = lp * Math.exp(-6.9 * x) * (1 + x);
+      }
+    }
+    return b;
+  }
+  buildFX() {
+    const c = this.ctx, mk = () => c.createGain();
+    const rev = { pre: { synth: mk(), smp: mk() }, ret: mk(), conv: c.createConvolver(), size: this.P.revSize };
+    rev.conv.buffer = this.ir(rev.size);
+    rev.pre.synth.connect(rev.conv);
+    rev.pre.smp.connect(rev.conv);
+    rev.conv.connect(rev.ret);
+    rev.ret.connect(this.master);
+    const del = { pre: { synth: mk(), smp: mk() }, ret: mk(), l: c.createDelay(2), r: c.createDelay(2), fbL: mk(), fbR: mk(), lp: c.createBiquadFilter(), m: c.createChannelMerger(2) };
+    del.lp.type = "lowpass";
+    del.lp.frequency.value = 4200;
+    for (const g of [del.pre.synth, del.pre.smp]) g.connect(del.lp);
+    del.lp.connect(del.l);
+    del.l.connect(del.fbL);
+    del.fbL.connect(del.r);
+    del.r.connect(del.fbR);
+    del.fbR.connect(del.l);
+    del.l.connect(del.m, 0, 0);
+    del.r.connect(del.m, 0, 1);
+    del.m.connect(del.ret);
+    del.ret.connect(this.master);
+    this.fx = { rev, del };
+    this.sends = {};
+  }
+  track(name, dest, group) {
+    const c = this.ctx, g = c.createGain();
+    g.connect(dest);
+    if (this.sends[name]) for (const k in this.sends[name]) this.sends[name][k].disconnect();
+    this.sends[name] = {};
+    for (const k of ["rev", "del"]) {
+      const sd = c.createGain();
+      sd.gain.value = this.P.fx[name] && this.P.fx[name][k] ? 1 : 0;
+      g.connect(sd);
+      sd.connect(this.fx[k].pre[group]);
+      this.sends[name][k] = sd;
+    }
+    return g;
   }
   async start() {
     this.ensure();
     await this.ctx.resume();
     const c = this.ctx;
     if (this.in) this.in.disconnect();
+    if (this.smpIn) this.smpIn.disconnect();
     this.in = c.createGain();
     this.in.connect(this.master);
+    this.smpIn = c.createGain();
+    this.smpIn.connect(this.master);
+    for (const n of ["sub", "click", "noise"]) {
+      if (this.tr[n]) this.tr[n].disconnect();
+      this.tr[n] = this.track(n, this.in, "synth");
+    }
+    if (this.tr.smp) this.tr.smp.disconnect();
+    this.tr.smp = this.track("smp", this.smpIn, "smp");
+    this.setFX();
     this.master.gain.cancelScheduledValues(c.currentTime);
     this.master.gain.setValueAtTime(0, c.currentTime);
     this.master.gain.linearRampToValueAtTime(this.P.master, c.currentTime + 0.05);
@@ -446,12 +551,18 @@ var AudioEngine = class {
         v *= 0.55;
       }
     });
+    this.buildFX();
+    this.tr = {};
     this.duck = c.createGain();
     this.tension = c.createGain();
+    this.droneMix = c.createGain();
     this.duck.connect(this.tension);
-    this.tension.connect(this.master);
-    this.dA = new FMVoice(c, this.duck, { f: 1318.5, ratio: Math.SQRT2, index: 2.2, ftype: "highpass", ffreq: 700 });
-    this.dB = new FMVoice(c, this.duck, { f: 55, ratio: 3.17, index: 1.2, ftype: "lowpass", ffreq: 1900, q: 2 });
+    this.tension.connect(this.droneMix);
+    this.droneMix.connect(this.master);
+    this.tr.fm = this.track("fm", this.duck, "synth");
+    this.tr.air = this.track("air", this.duck, "synth");
+    this.dA = new FMVoice(c, this.tr.fm, { f: 1318.5, ratio: Math.SQRT2, index: 2.2, ftype: "highpass", ffreq: 700 });
+    this.dB = new FMVoice(c, this.tr.fm, { f: 55, ratio: 3.17, index: 1.2, ftype: "lowpass", ffreq: 1900, q: 2 });
     const air = c.createBufferSource();
     air.buffer = this.white;
     air.loop = true;
@@ -465,7 +576,7 @@ var AudioEngine = class {
       air.connect(bp);
       bp.connect(this.air);
     }
-    this.air.connect(this.duck);
+    this.air.connect(this.tr.air);
     air.start();
   }
   /* ── voices ─────────────────────────────────────────────────────── */
@@ -478,7 +589,7 @@ var AudioEngine = class {
     g.gain.exponentialRampToValueAtTime(8e-4, t + dur);
     g.gain.linearRampToValueAtTime(0, t + dur + 6e-3);
     o.connect(g);
-    g.connect(this.in);
+    g.connect(this.tr.sub);
     o.start(t);
     o.stop(t + dur + 0.02);
     this.vNoise(t, vel * 0.16, 5200, 0.8, 25e-4, 0, "highpass", this.white);
@@ -499,7 +610,7 @@ var AudioEngine = class {
     s.connect(fl);
     fl.connect(g);
     g.connect(p);
-    p.connect(this.in);
+    p.connect(buf === this.white ? this.tr.click : this.tr.noise);
     s.start(t, rand() * (buf.duration - 0.2));
     s.stop(t + dur + 0.01);
   }
@@ -515,14 +626,14 @@ var AudioEngine = class {
     g.gain.linearRampToValueAtTime(0, t + dur);
     o.connect(g);
     g.connect(p);
-    p.connect(this.in);
+    p.connect(this.tr.click);
     o.start(t);
     o.stop(t + dur + 0.01);
   }
   impact(t) {
     const f = this.root < 50 ? this.root : 41.2;
     this.vSub(t, 1, f, 0.95);
-    if (this.sampleOn()) {
+    if (this.samples.length && this.sampleOn()) {
       const sm = this.samples[rand() * this.samples.length | 0];
       this.vSample(t, 0.8, sm.buf, 0, Math.min(0.6, sm.dur), 0);
     }
@@ -654,7 +765,11 @@ var AudioEngine = class {
       } else if (r.voice === "bleep") {
         dur = 4e-3 + rand() * 6e-3;
         this.vTone(tk, vel * 0.16, Math.min(f, 15e3), Math.min(f, 15e3), dur, pan);
-      } else if (r.voice === "sample" && this.samples[r.smp]) {
+      } else if (r.voice === "sample") {
+        const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + 0.03) - tk;
+        dur = Math.min(0.09, Math.max(8e-3, g0 * 0.9));
+        if (sm) this.vSample(tk, vel * 0.9, sm.buf, r.off * (sm.dur - 0.1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - 0.5) * (r.fEnd > r.f0 ? 1 : -1)));
+      } else if (false) {
         const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + 0.03) - tk;
         dur = Math.min(0.09, Math.max(8e-3, g0 * 0.9));
         this.vSample(tk, vel * 0.9, sm.buf, r.off * (sm.dur - 0.1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - 0.5) * (r.fEnd > r.f0 ? 1 : -1)));
@@ -680,7 +795,7 @@ var AudioEngine = class {
       const f = pal.f * Math.pow(2, (rand() - 0.5) * 0.5), dur = 2e-3 + rand() * 0.011;
       if (this.sampleOn()) {
         const sm = this.samples[rand() * this.samples.length | 0], d = 0.03 + rand() * 0.12;
-        this.vSample(t, s.click.vel, sm.buf, rand() * (sm.dur - d), d, pan);
+        if (sm) this.vSample(t, s.click.vel, sm.buf, rand() * (sm.dur - d), d, pan);
       } else if (pal.pop) this.vTone(t, s.click.vel * 0.6, 220 + rand() * 600, 120, 7e-3, pan);
       else this.vNoise(t, s.click.vel, f, pal.q, dur, pan, pal.type, this[pal.buf]);
       Bus.push(t, "trig", { intensity: 0.16 + s.click.vel * 0.3, freq: f, dur, pan, accent: false, src: "click" });
@@ -1196,7 +1311,19 @@ async function loadMeshFiles(files, log) {
 var MODE_NAMES = ["sculpt", "scan", "slice", "mass"];
 var AXES = { x: new THREE3.Vector3(1, 0, 0), y: new THREE3.Vector3(0, 1, 0), z: new THREE3.Vector3(0, 0, 1) };
 function createV1(core2) {
-  const VP = { pNum: 1500, minDist: 0.06, maxDist: 0.38, lineCap: 6e4, slitStretch: 0.72, deform: 0.075, mode: -1, ptDensity: 1, contours: 1, hullPts: 80 };
+  const VP = {
+    pNum: 1500,
+    minDist: 0.06,
+    maxDist: 0.38,
+    lineCap: 6e4,
+    slitStretch: 0.72,
+    deform: 0.075,
+    mode: -1,
+    ptDensity: 1,
+    contours: 1,
+    hullPts: 80,
+    layers: { mesh: true, points: true, envelope: true, plexus: true, slit: true, slitAlways: false }
+  };
   const keep = { src: null, name: "procedural bust", q: new THREE3.Quaternion() };
   let S = null, loading = false;
   const clampDist = (k) => {
@@ -1219,6 +1346,23 @@ function createV1(core2) {
     load: { formats: ".glb \xB7 .gltf (+.bin) \xB7 .obj \xB7 .ply \xB7 .stl", accept: MESH_ACCEPT, unit: "vertices", defaultLabel: "BUST" },
     keys: "M render mode",
     ui: {
+      layers: [
+        { key: "mesh", label: "mesh", help: "The sculpture surface (shading + contour lines)." },
+        { key: "points", label: "points", help: "The scan points of the source vertices." },
+        { key: "envelope", label: "envelope", help: "The faceted convex-hull envelope, its red tension edges and pins." },
+        { key: "plexus", label: "plexus", help: "The orbiting particles and their P / L lines." },
+        {
+          key: "slit",
+          label: "slit-scan fx",
+          soloSet: (L) => {
+            const on = !L.slitAlways;
+            L.slit = true;
+            L.slitAlways = on;
+          },
+          help: "The 2D post effect: slit-scan, spectral stretch, fracture line, block glitch. Off = the clean 3D image. SOLO = permanent full-frame slit-scan of whatever layers are visible (the slit-scan needs an image to scan)."
+        },
+        { key: "slitAlways", label: "slit-scan always", solo: false, help: "Keeps the slit-scan running permanently over the whole frame instead of only during bursts \u2014 the image becomes pure slit-scan." }
+      ],
       source: [
         {
           t: "select",
@@ -1932,11 +2076,14 @@ function build(core2, VP, keep, isLoading) {
   function updateCam(dt2) {
     const p = CAM.pre;
     CAM.th += CAM.spd * dt2 * P2.orbit;
-    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    const N = core2.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;
+    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0);
     camera.lookAt(0, p.ty, 0);
     if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r);
+    camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS2[0].fov;
   camera.updateProjectionMatrix();
@@ -2168,7 +2315,8 @@ function build(core2, VP, keep, isLoading) {
     fx.distBoost *= e(0.16);
     fx.quant *= e(0.14);
     fx.slice *= e(0.1);
-    const slitT = time2 < fx.slitUntil || core2.keys.S ? 1 : 0;
+    const slitT = VP.layers.slit && (time2 < fx.slitUntil || core2.keys.S || VP.layers.slitAlways) ? 1 : 0;
+    if (!VP.layers.slit) fx.streamEnv = 0;
     fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(0.09);
     SU.uTime.value = time2;
     SU.uPulse.value = fx.pulse;
@@ -2178,6 +2326,13 @@ function build(core2, VP, keep, isLoading) {
     sculptMat.uniforms.uCFreq.value = MODES[modeIdx].cfreq * VP.contours;
     sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
     sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
+    const Ly = VP.layers;
+    sculpt.visible = Ly.mesh && !MODEL.isPts;
+    const basePts = MODEL.isPts ? Math.max(0.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
+    sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, 0.8);
+    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0;
+    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
+    PL.points.visible = PL.lines.visible = Ly.plexus;
     const sc = 1 + 0.025 * fx.pulse;
     Hull.lines.scale.setScalar(sc);
     Hull.fill.scale.setScalar(sc);
@@ -2192,7 +2347,7 @@ function build(core2, VP, keep, isLoading) {
     renderer2.setRenderTarget(rtScene);
     renderer2.clear();
     renderer2.render(scene, camera);
-    const held = core2.keys.S, slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    const held = VP.layers.slit && (core2.keys.S || VP.layers.slitAlways), slitOn = fx.slitEnv, W = post.u.uRes.value.x;
     slit.u.tScene.value = rtScene.texture;
     slit.u.tPrev.value = rtA.texture;
     slit.u.uSpeed.value = (3e-3 + 0.012 * VP.slitStretch) * dt * 60;
@@ -2213,8 +2368,8 @@ function build(core2, VP, keep, isLoading) {
     U.uBandSeed.value = fx.bandSeed;
     U.uBlockSeed.value = fx.blockSeed;
     U.uFracture.value = Math.max(slitOn, fx.streamEnv * 0.6);
-    U.uGlitch.value = P2.glitch * Math.max(fx.seqEnv * 0.9, fx.pulse * 0.2);
-    U.uRGB.value = P2.glitch * fx.seqEnv * 35e-4;
+    U.uGlitch.value = VP.layers.slit ? P2.glitch * Math.max(fx.seqEnv * 0.9, fx.pulse * 0.2) : 0;
+    U.uRGB.value = VP.layers.slit ? P2.glitch * fx.seqEnv * 35e-4 : 0;
     renderer2.setRenderTarget(target);
     renderer2.render(post.s, quadCam2);
   }
@@ -2449,7 +2604,16 @@ function prepareSplats(raw, rotSteps, normalize) {
 var GEN_NAME = "generated: mineral bust";
 var AXES2 = { x: new THREE5.Vector3(1, 0, 0), y: new THREE5.Vector3(0, 1, 0), z: new THREE5.Vector3(0, 0, 1) };
 function createV2(core2) {
-  const VP = { stretch: 1, splatScale: 1, density: 1, lines: 150, contract: 0.94, sliceFreq: 9, sliceDepth: 0.05 };
+  const VP = {
+    stretch: 1,
+    splatScale: 1,
+    density: 1,
+    lines: 150,
+    contract: 0.94,
+    sliceFreq: 9,
+    sliceDepth: 0.05,
+    layers: { splats: true, overlay: true }
+  };
   const keep = { raw: null, name: GEN_NAME, packed: null, gen: null, q: new THREE5.Quaternion() };
   let S = null, loading = false;
   const log = { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) };
@@ -2463,6 +2627,10 @@ function createV2(core2) {
     load: { formats: ".splat \xB7 .ply (3DGS or point cloud)", accept: SPLAT_ACCEPT, unit: "splats", defaultLabel: "GENERATE" },
     keys: "",
     ui: {
+      layers: [
+        { key: "splats", label: "splats", help: "The 3D gaussian splats themselves." },
+        { key: "overlay", label: "ryo_ overlay", help: "The tension lines, red edges and cluster nodes." }
+      ],
       source: [
         {
           t: "range",
@@ -3117,11 +3285,14 @@ function build2(core2, VP, keep) {
   function updateCam() {
     const p = CAM.pre;
     CAM.th += CAM.spd * dt * P2.orbit;
-    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    const N = core2.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;
+    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0);
     camera.lookAt(0, p.ty, 0);
     if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r);
+    camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS[0].fov;
   camera.updateProjectionMatrix();
@@ -3210,7 +3381,8 @@ function build2(core2, VP, keep) {
     U.uDensity.value = VP.density;
     U.uContract.value = VP.contract;
     U.uPulse.value = fx.pulse;
-    ov.update(dt, VP.stretch * st * 0.5, U.uAxis.value, Math.round(VP.lines));
+    ov.update(dt, VP.stretch * st * 0.5, U.uAxis.value, VP.layers.overlay ? Math.round(VP.lines) : 0);
+    if (mesh) mesh.visible = VP.layers.splats;
     updateCam();
     camera.updateMatrixWorld();
     group.updateMatrixWorld();
@@ -3261,7 +3433,7 @@ function build2(core2, VP, keep) {
 var VERSION_FACTORIES = [createV1, createV2];
 
 // src/main.js
-var BUILD = "2.1";
+var BUILD = "2.3";
 var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 var AUDIO_EXT = ["wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "aif", "aiff", "opus", "webm"];
 var AUDIO_ACCEPT = AUDIO_EXT.map((e) => "." + e).join(",") + ",audio/*";
@@ -3271,8 +3443,17 @@ var P = {
   section: "auto",
   sampleMix: 0.5,
   // audio
+  dry: 1,
+  revWet: 0.35,
+  revSize: 2.6,
+  delWet: 0.28,
+  delTime: 321,
+  delFb: 0.42,
+  // fx returns
+  fx: { sub: { rev: 0, del: 0 }, click: { rev: 0, del: 1 }, noise: { rev: 1, del: 0 }, fm: { rev: 1, del: 0 }, air: { rev: 1, del: 0 }, smp: { rev: 1, del: 1 } },
   glitch: 0.65,
   mono: false,
+  keepRed: true,
   invCh: false,
   strobe: !reduceMotion,
   // look
@@ -3289,15 +3470,15 @@ renderer.outputColorSpace = THREE6.LinearSRGBColorSpace;
 renderer.setClearColor(0, 1);
 var rtOut = new THREE6.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE6.LinearFilter, magFilter: THREE6.LinearFilter });
 var final = fullscreenPass(
-  { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 } },
+  { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 } },
   /* glsl */
   `
-  uniform sampler2D tIn; uniform float uInvert,uMono; varying vec2 vUv;
+  uniform sampler2D tIn; uniform float uInvert,uMono,uKeepRed; varying vec2 vUv;
   void main(){
     vec3 col=clamp(texture2D(tIn,vUv).rgb,0.0,1.0);
     float redness=(col.r-max(col.g,col.b))/max(col.r,1e-3);
     float grayRed=step(abs(col.g-col.b),0.03)*step(col.g,col.r+0.001);
-    float isRed=max(grayRed,smoothstep(0.55,0.8,redness));
+    float isRed=max(grayRed,smoothstep(0.55,0.8,redness))*uKeepRed;
     col=mix(col,mix(vec3(dot(col,vec3(0.299,0.587,0.114))),col,isRed),uMono);
     float m=min(col.r,min(col.g,col.b)), c=max(col.r-m,0.0);
     vec3 keepRed=vec3(1.0-m-c)+c*vec3(1.0,0.1,0.1);
@@ -3381,6 +3562,9 @@ function render(box, items, obj) {
     if (it.t === "sub") {
       el.className = "sub";
       el.textContent = it.label;
+    } else if (it.t === "note") {
+      el.className = "note";
+      el.textContent = it.text;
     } else if (it.t === "range") {
       el.className = "row";
       const inp = document.createElement("input"), o = document.createElement("span"), l = lab();
@@ -3549,6 +3733,86 @@ function render(box, items, obj) {
           el.appendChild(d);
         });
       });
+    } else if (it.t === "layers") {
+      el.className = "layers";
+      const L = it.obj;
+      for (const ly of it.items) {
+        const r = document.createElement("div");
+        r.className = "row lrow";
+        if (ly.help) {
+          r.dataset.help = ly.help;
+          r.title = ly.help;
+        }
+        const l = document.createElement("label");
+        l.textContent = ly.label;
+        const solo = document.createElement("button");
+        solo.type = "button";
+        solo.className = "solo";
+        solo.textContent = "SOLO";
+        const tg = document.createElement("button");
+        tg.type = "button";
+        tg.className = "tog";
+        if (ly.solo === false) solo.style.visibility = "hidden";
+        tg.addEventListener("click", () => {
+          L[ly.key] = !L[ly.key];
+          syncUI();
+          tg.blur();
+        });
+        solo.addEventListener("click", () => {
+          if (ly.soloSet) {
+            ly.soloSet(L);
+            syncUI();
+            solo.blur();
+            return;
+          }
+          const only = it.items.filter((x) => x.solo !== false);
+          const already = only.every((x) => L[x.key] === (x.key === ly.key));
+          for (const x of only) L[x.key] = already ? true : x.key === ly.key;
+          syncUI();
+          solo.blur();
+        });
+        r.append(l, solo, tg);
+        el.appendChild(r);
+        out.ctl.push(() => {
+          tg.textContent = L[ly.key] ? "ON" : "OFF";
+          tg.setAttribute("aria-pressed", !!L[ly.key]);
+        });
+      }
+    } else if (it.t === "matrix") {
+      el.className = "matrix";
+      const head = document.createElement("div");
+      head.className = "mrow mhead";
+      head.innerHTML = "<span></span>" + it.cols.map((c) => `<span>${c[1]}</span>`).join("");
+      el.appendChild(head);
+      for (const [key, label, help] of it.rows) {
+        const r = document.createElement("div");
+        r.className = "mrow";
+        if (help) {
+          r.dataset.help = help;
+          r.title = help;
+        }
+        const l = document.createElement("label");
+        l.textContent = label;
+        r.appendChild(l);
+        for (const [ck] of it.cols) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "tog";
+          b.addEventListener("click", () => {
+            it.obj[key][ck] = it.obj[key][ck] ? 0 : 1;
+            it.on();
+            syncUI();
+            b.blur();
+          });
+          r.appendChild(b);
+          out.ctl.push(() => {
+            const v = !!it.obj[key][ck];
+            b.textContent = v ? "ON" : "\xB7";
+            b.setAttribute("aria-pressed", v);
+          });
+        }
+        el.appendChild(r);
+      }
     } else if (it.t === "html") {
       el.className = it.cls || "";
       el.innerHTML = it.html;
@@ -3622,7 +3886,7 @@ var AUDIO_UI = [
     key: "bpm",
     label: "bpm",
     min: 0,
-    max: 200,
+    max: 500,
     step: 1,
     dec: 0,
     help: "Tempo of the sequencer (16th-note grid, ratchets down to 1/128). 0 freezes the sequencer: only the drones keep sounding."
@@ -3637,21 +3901,6 @@ var AUDIO_UI = [
     dec: 2,
     on: () => engine.setVolume(P.master),
     help: "Output volume (a limiter at -3 dB catches the peaks)."
-  },
-  {
-    t: "select",
-    label: "section",
-    key: "section",
-    options: ["auto", "pulse", "fracture", "stream", "void"],
-    on: () => engine.lockSection(),
-    help: "Structure of the music. pulse = regular sub hits and clicks \xB7 fracture = sparse hits, tense silences, many bursts \xB7 stream = continuous 1/32 data stream \xB7 void = near silence ending on an impact. auto = the engine moves between them by itself. A choice starts on the next bar."
-  },
-  {
-    t: "info",
-    label: "now playing",
-    mid: () => engine.sectionName ? engine.sectionName + (P.section === "auto" ? "" : " (locked)") : "\u2014",
-    get: () => "bar " + engine.bar,
-    help: "Section currently playing and bar counter."
   },
   { t: "sub", label: "samples" },
   {
@@ -3671,7 +3920,51 @@ var AUDIO_UI = [
     max: 1,
     step: 0.01,
     dec: 2,
-    help: "How often the dropped samples replace the synthesized clicks and burst voices (0 = never, 1 = as often as possible). No effect without samples."
+    on: () => engine.setMix(),
+    help: "Crossfade between the synthesis and your samples. 0 = pure synthesis \xB7 0.5 = both at full level, samples replace half the clicks and burst voices \xB7 1 = only the samples (silence if none is loaded). The visuals keep reacting either way."
+  }
+];
+var fxOn = () => engine.setFX();
+var FX_UI = [
+  {
+    t: "matrix",
+    obj: P.fx,
+    on: fxOn,
+    cols: [["rev", "REVERB"], ["del", "DELAY"]],
+    help: "Send matrix: which tracks feed the reverb and the delay. ON = the track is sent to that effect.",
+    rows: [
+      ["sub", "sub bass", "The sine sub-bass hits (40\u201370 Hz)."],
+      ["click", "clicks", "Filtered white-noise clicks, pops and high bleeps, single hits and bursts."],
+      ["noise", "noise / S&H", "Sample-and-hold and crackle noise bursts (digital grit)."],
+      ["fm", "FM drones", "The two FM voices: metallic grains hard-panned L/R and the low drone."],
+      ["air", "metallic air", "Noise through narrow resonators: the metallic breath under everything."],
+      ["smp", "samples", "Your dropped audio samples."]
+    ]
+  },
+  { t: "range", key: "dry", label: "dry", min: 0, max: 1, step: 0.01, dec: 2, on: fxOn, help: "Level of the direct (unprocessed) sound of every track. 0 = only the effect returns." },
+  { t: "sub", label: "reverb" },
+  { t: "range", key: "revWet", label: "reverb wet", min: 0, max: 1, step: 0.01, dec: 2, on: fxOn, help: "Return level of the reverb (only tracks switched ON in the matrix feed it)." },
+  { t: "range", key: "revSize", label: "reverb size", min: 0.2, max: 8, step: 0.1, dec: 1, unit: "s", on: fxOn, help: "Length of the reverb tail in seconds (small room \u2192 huge hall)." },
+  { t: "sub", label: "delay" },
+  { t: "range", key: "delWet", label: "delay wet", min: 0, max: 1, step: 0.01, dec: 2, on: fxOn, help: "Return level of the stereo ping-pong delay." },
+  { t: "range", key: "delTime", label: "delay time", min: 10, max: 1500, step: 1, dec: 0, unit: "ms", on: fxOn, help: "Time between echoes. Tip: 60000 / bpm / 4 = one 16th note (\u2248107 ms at 140 bpm)." },
+  { t: "range", key: "delFb", label: "feedback", min: 0, max: 0.92, step: 0.01, dec: 2, on: fxOn, help: "How many echoes: 0 = a single repeat, 0.9 = long, darkening trails." }
+];
+var STRUCTURE_UI = [
+  {
+    t: "select",
+    label: "section",
+    key: "section",
+    options: ["auto", "pulse", "fracture", "stream", "void"],
+    on: () => engine.lockSection(),
+    help: "Structure of the music. pulse = regular sub hits and clicks \xB7 fracture = sparse hits, tense silences, many bursts \xB7 stream = continuous 1/32 data stream \xB7 void = near silence ending on an impact. auto = the engine moves between them by itself. A choice starts on the next bar."
+  },
+  {
+    t: "info",
+    label: "now playing",
+    mid: () => engine.sectionName ? engine.sectionName + (P.section === "auto" ? "" : " (locked)") : "\u2014",
+    get: () => "bar " + engine.bar,
+    help: "Section currently playing and bar counter."
   }
 ];
 var CAMERA_UI = [
@@ -3702,7 +3995,11 @@ var CAMERA_UI = [
     dec: 2,
     help: "Speed at which the subject itself turns on its vertical axis (0 = no spin)."
   },
-  { t: "buttons", items: [{ label: "CUT NOW", on: () => active && active.cut(), help: "Jump to a new camera framing (key C)." }] },
+  { t: "buttons", items: [
+    { label: "CUT NOW", on: () => active && active.cut(), help: "Jump to a new camera framing (key C)." },
+    { label: "RESET VIEW", on: () => Object.assign(nav, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }), help: "Forget the mouse navigation (also: double-click on the 3D view)." }
+  ] },
+  { t: "note", text: "mouse on the 3D view: left drag = orbit \xB7 wheel = zoom \xB7 right drag (or shift+drag) = pan \xB7 double-click = reset" },
   { t: "sub", label: "orientation of the source" },
   {
     t: "range",
@@ -3737,7 +4034,8 @@ var LOOK_UI = [
     dec: 2,
     help: "Global strength of the reactions to the sound: particle kicks, block glitch, RGB split, quantise, slicing depth, overlay shake."
   },
-  { t: "toggle", key: "mono", label: "Monochrome", hint: "keeps the red", help: "Turns every colour to grey except the surgical red (#ff1a1a)." },
+  { t: "toggle", key: "mono", label: "Monochrome", hint: "all greys", help: "Turns every colour to grey (the surgical red too, unless keep the red is on)." },
+  { t: "toggle", key: "keepRed", label: "keep the red", hint: "#ff1a1a", help: "Protects the surgical red (#ff1a1a): it stays red in Monochrome and in the black / white inversion. Off = the red is greyed / inverted like everything else." },
   { t: "toggle", key: "invCh", label: "invCh", hint: "black / white", help: "Permanent negative: white background, black geometry; the red stays red. Key I." },
   { t: "toggle", key: "strobe", label: "strobe", hint: "1\u20133 frame flash", help: "Flashes of 1 to 3 inverted frames on strong impacts. Turn off if flashing images bother you." }
 ];
@@ -3754,6 +4052,8 @@ var OSC_UI = [
 ];
 staticUI = [
   render($("secAudio"), AUDIO_UI, P),
+  render($("secStruct"), STRUCTURE_UI, P),
+  render($("secFx"), FX_UI, P),
   render($("secCam"), CAMERA_UI, P),
   render($("secLook"), LOOK_UI, P),
   render($("secOsc"), OSC_UI, P)
@@ -3776,19 +4076,22 @@ function loadUI(v) {
       files: (f) => routeFiles(f),
       help: `${v.id} reads ${v.load.formats}. You can also drop anywhere on the screen. A file meant for another version (${other}) switches to it automatically.`
     },
-    {
-      t: "text",
-      id: "srcUrl",
-      label: "load URL",
-      placeholder: "github.com/\u2026/scan.glb  \u23CE",
-      on: loadFromURL,
-      help: "Load a 3D file from the web instead of your disk: paste a GitHub file link (github.com/\u2026/blob/\u2026), a raw link or a path in the repo, then press Enter. The same works at launch with ?src=\u2026 in the address. Needs a host that allows cross-origin reads (GitHub raw does; the claude.ai preview blocks outside requests)."
-    },
     { t: "buttons", items: [{ label: `DEFAULT: ${v.load.defaultLabel}`, on: () => v.reset(), help: "Forget the loaded file and go back to the built-in subject." }] }
   ];
 }
 function buildVersionUI(v) {
-  versionUI = [render($("secLoad"), loadUI(v), v.params), render($("secSource"), v.ui.source, v.params), render($("secAlgo"), v.ui.algo, v.params)];
+  versionUI = [
+    render($("secLayers"), [{
+      t: "layers",
+      obj: v.params.layers,
+      items: v.ui.layers,
+      help: "Show or hide each element of the scene. SOLO keeps only that element."
+    }], v.params),
+    render($("secLoad"), loadUI(v), v.params),
+    render($("secSource"), v.ui.source, v.params),
+    render($("secAlgo"), v.ui.algo, v.params)
+  ];
+  $("hLayers").textContent = `LAYERS \u2014 ${v.id}`;
   $("hSource").textContent = `3D SOURCE \u2014 ${v.id}`;
   $("hAlgo").textContent = `ALGORITHM \u2014 ${v.id} :: ${v.tag}`;
 }
@@ -3877,6 +4180,10 @@ async function toggleEngine() {
   syncUI();
 }
 startBtn.addEventListener("click", toggleEngine);
+$("trigBtn").addEventListener("click", (e) => {
+  engine.forceTrig();
+  e.currentTarget.blur();
+});
 hint.addEventListener("click", () => {
   if (!engine.running) toggleEngine();
 });
@@ -3988,6 +4295,47 @@ async function loadFromURL(input) {
     setTimeout(() => dropUI(null), 3200);
   }
 }
+var nav = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 };
+core.nav = nav;
+{
+  const cv = $("c");
+  let drag = null;
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
+  cv.addEventListener("pointerdown", (e) => {
+    drag = { b: e.button, x: e.clientX, y: e.clientY };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) / innerHeight, dy = (e.clientY - drag.y) / innerHeight;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (drag.b === 2 || e.shiftKey) {
+      nav.panX += dx * 0.9;
+      nav.panY += dy * 0.9;
+    } else {
+      nav.yaw -= dx * 3.2;
+      nav.pitch = Math.max(-1.4, Math.min(1.4, nav.pitch + dy * 2.4));
+    }
+  });
+  const end = (e) => {
+    drag = null;
+    try {
+      cv.releasePointerCapture(e.pointerId);
+    } catch (err) {
+    }
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    nav.zoom = Math.max(0.08, Math.min(6, nav.zoom * Math.exp(e.deltaY * 12e-4)));
+  }, { passive: false });
+  cv.addEventListener("dblclick", () => {
+    Object.assign(nav, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 });
+    note("/cam  view reset");
+  });
+}
 function resize() {
   PR = Math.min(devicePixelRatio || 1, 2);
   const w = innerWidth, h = innerHeight, W = Math.floor(w * PR), H2 = Math.floor(h * PR);
@@ -4048,6 +4396,7 @@ function frame(now) {
   }
   final.u.tIn.value = rtOut.texture;
   final.u.uMono.value = P.mono ? 1 : 0;
+  final.u.uKeepRed.value = P.keepRed ? 1 : 0;
   final.u.uInvert.value = (P.invCh ? 1 : 0) ^ (invFrames > 0 ? 1 : 0);
   if (invFrames > 0) invFrames--;
   renderer.setRenderTarget(null);
@@ -4070,10 +4419,7 @@ addEventListener("hashchange", () => {
   if (h) setVersion(h);
 });
 var qSrc = new URLSearchParams(location.search).get("src");
-if (qSrc) {
-  $("srcUrl").value = qSrc;
-  loadFromURL(qSrc);
-}
+if (qSrc) loadFromURL(qSrc);
 requestAnimationFrame(frame);
 window.ryo = { version: BUILD, engine, P, Bus, core, VERSIONS, setVersion, get active() {
   return active;
