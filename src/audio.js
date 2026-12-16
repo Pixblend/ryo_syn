@@ -56,17 +56,49 @@ export class AudioEngine {
     this.P = P;
     this.ctx = null; this.running = false; this.step = 0; this.bar = 0;
     this.sectionName = null; this.sectionBars = 0; this.nextAccent = false;
-    this.streamF = 4200; this.streamPan = 1; this.ratchBusy = 0; this.ahead = .12; this.lastTick = 0;
+    this.samples = []; this.streamF = 4200; this.streamPan = 1; this.ratchBusy = 0; this.ahead = .12; this.lastTick = 0;
     this.waveL = new Uint8Array(1024); this.waveR = new Uint8Array(1024);
   }
-  stepDur() { return 60 / this.P.bpm / 4; }
-
-  async start() {
+  stepDur() { return 60 / Math.max(1, this.P.bpm) / 4; }
+  ensure() {   // the context can exist (suspended) before the engine starts, e.g. to decode a dropped sample
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC({ latencyHint: 'interactive' });
       this.build();
     }
+    return this.ctx;
+  }
+  lockedSection() { const s = this.P.section; return s && s !== 'auto' && SECTIONS[s] ? s : null; }
+  lockSection() { this.sectionBars = 0; }   // the chosen section starts on the next bar
+
+  /* ── dropped samples: decoded, trimmed to 3 s, peak-normalised, used as glitch grains and hits ── */
+  async addSample(file) {
+    const c = this.ensure();
+    if (this.samples.length >= 4) throw new Error('4 samples max — remove one first');
+    const src = await c.decodeAudioData(await file.arrayBuffer());
+    const len = Math.min(src.length, Math.floor(3 * src.sampleRate));
+    const buf = c.createBuffer(1, len, src.sampleRate), d = buf.getChannelData(0);
+    for (let ch = 0; ch < src.numberOfChannels; ch++) { const s = src.getChannelData(ch); for (let i = 0; i < len; i++) d[i] += s[i] / src.numberOfChannels; }
+    let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(d[i]));
+    if (pk > 0) for (let i = 0; i < len; i++) d[i] /= pk;
+    const item = { name: file.name, buf, dur: len / src.sampleRate, trimmed: src.duration > 3.05 };
+    this.samples.push(item);
+    return item;
+  }
+  removeSample(i) { this.samples.splice(i, 1); }
+  vSample(t, vel, buf, offset, dur, pan, rate = 1) {
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner();
+    s.buffer = buf; s.playbackRate.value = rate; p.pan.value = pan;
+    const off = Math.max(0, Math.min(buf.duration - .01, offset));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .001);
+    g.gain.setValueAtTime(vel, t + Math.max(.0015, dur - .003)); g.gain.linearRampToValueAtTime(0, t + dur);
+    s.connect(g); g.connect(p); p.connect(this.in);
+    s.start(t, off, dur * rate + .01); s.stop(t + dur + .02);
+  }
+  sampleOn() { return this.samples.length && rand() < this.P.sampleMix; }
+
+  async start() {
+    this.ensure();
     await this.ctx.resume();
     const c = this.ctx;
     // fresh input bus: anything still scheduled from a previous session is orphaned
@@ -79,7 +111,7 @@ export class AudioEngine {
     this.running = true;
     this.step = 0; this.ratchBusy = 0;
     this.nextStepTime = c.currentTime + .12;
-    this.enterSection(this.sectionName ? pick(['pulse', 'fracture']) : 'pulse');
+    this.enterSection(this.lockedSection() || (this.sectionName ? pick(['pulse', 'fracture']) : 'pulse'));
     this.genBar();
     this.startTimer();
   }
@@ -168,6 +200,7 @@ export class AudioEngine {
   impact(t) {
     const f = this.root < 50 ? this.root : 41.2;
     this.vSub(t, 1, f, .95);
+    if (this.sampleOn()) { const sm = this.samples[(rand() * this.samples.length) | 0]; this.vSample(t, .8, sm.buf, 0, Math.min(.6, sm.dur), 0); }
     this.vNoise(t, .5, 1700, .7, .07, 0, 'highpass', this.white);
     this.vNoise(t, .34, 8000, .7, .014, -1, 'highpass', this.sh, 1.7);
     this.vNoise(t, .34, 8000, .7, .014, 1, 'highpass', this.sh, 1.25);
@@ -191,7 +224,9 @@ export class AudioEngine {
     Bus.push(t, 'section', { name, bars: this.sectionBars });
   }
   genBar() {
-    if (this.sectionBars <= 0) this.enterSection(wpick(TRANS[this.sectionName]));
+    const lock = this.lockedSection();
+    if (lock && lock !== this.sectionName) this.sectionBars = 0;
+    if (this.sectionBars <= 0) this.enterSection(lock || wpick(TRANS[this.sectionName]));
     this.sectionBars--; this.bar++;
     const S = this.sec, st = Array.from({ length: 16 }, () => ({}));
     const k = randi(S.subK[0], S.subK[1]), rot = randi(0, 15);
@@ -222,12 +257,13 @@ export class AudioEngine {
     this.pat = st;
   }
   mkRatchet() {
-    const voice = pick(['click', 'click', 'sh', 'bleep', 'pop']);
+    const voice = this.sampleOn() ? 'sample' : pick(['click', 'click', 'sh', 'bleep', 'pop']);
     const f0 = voice === 'pop' ? 180 + rand() * 700 : voice === 'bleep' ? 4500 + rand() * 8500 : 1400 + rand() * 9000;
     return {
       n: pick([3, 4, 4, 5, 6, 7, 8, 8, 12, 16]), mode: pick(['32', '64', '64', '128', 'tup', 'accel', 'decel']),
       m: randi(1, 3), voice, panMode: pick(['L', 'R', 'alt', 'alt', 'C', 'sweep']),
-      f0, fEnd: f0 * Math.pow(2, (rand() * 2 - 1) * 1.6), velShape: pick(['flat', 'cresc', 'decr'])
+      f0, fEnd: f0 * Math.pow(2, (rand() * 2 - 1) * 1.6), velShape: pick(['flat', 'cresc', 'decr']),
+      smp: this.samples.length ? (rand() * this.samples.length) | 0 : 0, off: rand(), stutter: rand() < .5,
     };
   }
   playRatchet(t, r, sd) {
@@ -255,6 +291,11 @@ export class AudioEngine {
       if (r.voice === 'click') { dur = .002 + rand() * .004; this.vNoise(tk, vel * .8, f, 2 + rand() * 7, dur, pan, 'bandpass', this.white); }
       else if (r.voice === 'sh') { dur = .006 + rand() * .008; this.vNoise(tk, vel * .55, Math.min(f * .4, 6000), .7, dur, pan, 'highpass', this.sh, .5 + fr * 2); }
       else if (r.voice === 'bleep') { dur = .004 + rand() * .006; this.vTone(tk, vel * .16, Math.min(f, 15000), Math.min(f, 15000), dur, pan); }
+      else if (r.voice === 'sample' && this.samples[r.smp]) {   // stuttered grains of a dropped sample
+        const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + .03) - tk;
+        dur = Math.min(.09, Math.max(.008, g0 * .9));
+        this.vSample(tk, vel * .9, sm.buf, r.off * (sm.dur - .1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - .5) * (r.fEnd > r.f0 ? 1 : -1)));
+      }
       else { dur = .008 + rand() * .006; this.vTone(tk, vel * .55, f, f * .45, dur, pan); }
       const gap = (k < n - 1 ? times[k + 1] : tk + .03) - tk;
       Bus.push(tk, 'seq', { intensity: vel, freq: f, dur, pan, idx: k, n, gap, voice: r.voice });
@@ -272,7 +313,10 @@ export class AudioEngine {
     if (s.click && t >= this.ratchBusy) {
       const pan = pal.pan === 'L' ? -1 : pal.pan === 'R' ? 1 : pal.pan === 'C' ? 0 : pal.pan === 'alt' ? (i % 2 ? 1 : -1) : pick([-1, 1, 0]);
       const f = pal.f * Math.pow(2, (rand() - .5) * .5), dur = .002 + rand() * .011;
-      if (pal.pop) this.vTone(t, s.click.vel * .6, 220 + rand() * 600, 120, .007, pan);
+      if (this.sampleOn()) {   // a dropped sample slice replaces the click
+        const sm = this.samples[(rand() * this.samples.length) | 0], d = .03 + rand() * .12;
+        this.vSample(t, s.click.vel, sm.buf, rand() * (sm.dur - d), d, pan);
+      } else if (pal.pop) this.vTone(t, s.click.vel * .6, 220 + rand() * 600, 120, .007, pan);
       else this.vNoise(t, s.click.vel, f, pal.q, dur, pan, pal.type, this[pal.buf]);
       Bus.push(t, 'trig', { intensity: .16 + s.click.vel * .3, freq: f, dur, pan, accent: false, src: 'click' });
     }
@@ -301,6 +345,7 @@ export class AudioEngine {
     // adaptive lookahead: widens when the main thread stalls, falls back to 120 ms otherwise
     if (this.lastTick) this.ahead = Math.max(.12, this.ahead * .995, Math.min(.45, (nowP - this.lastTick) / 1000 * 1.6 + .04));
     this.lastTick = nowP;
+    if (this.P.bpm < 1) { this.nextStepTime = c.currentTime + .05; return; }   // bpm 0: sequencer frozen, drones keep sounding
     const ahead = c.currentTime + this.ahead;
     if (this.nextStepTime < c.currentTime - .5) this.nextStepTime = c.currentTime + .02; // background tab: resync
     while (this.nextStepTime < ahead) {
