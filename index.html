@@ -66,6 +66,16 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad{padding:2px 8px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
+.mrow .tog{width:62px}
+.mhead span{color:#7c8794;font-size:9.5px;text-align:center}
+.mrow label{color:#c2c2c2}
+.note{padding:2px 8px 4px;color:#777;font-size:10px;line-height:1.4}
+.lrow{grid-template-columns:118px minmax(0,1fr) 48px}
+.solo{justify-self:end;width:46px;padding:2px 0;font:inherit;font-size:9.5px;color:#888;background:#111;border:1px solid #3a3a3a;cursor:pointer}
+.solo:hover{color:#fff;border-color:var(--red)}
+#c{touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
 .clip{color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #params input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:ew-resize}
 #params input[type=range]::-webkit-slider-runnable-track{height:2px;background:#5a5a5f}
@@ -105,17 +115,20 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="hdr">
       <button id="start" type="button" data-help="Starts the generative audio engine (browsers need a click before any sound). The visuals run without it; with it, every sound drives them." title="Starts the generative audio engine">INITIALIZE ENGINE</button>
       <div id="vsel" role="group" aria-label="Visual version"></div>
-      <div class="row" data-help="OSC / AUDIO SYNC flashes on each sequencer event, in sync with the sound you hear. FPS = rendered frames per second."><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led" class="led"></i><span id="lastAddr">—</span></span><span class="val"><span id="oscCount">0</span></span></div>
-      <div class="row" data-help="Rendered frames per second."><label>FPS</label><span></span><span class="val" id="fps">--</span></div>
+      <div class="row" data-help="OSC / AUDIO SYNC flashes on each sequencer event, in sync with the sound you hear. FPS = rendered frames per second."><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led" class="led"></i><span id="lastAddr">—</span></span><span class="val"><button id="trigBtn" type="button" class="tog" data-help="Fire a /trig impact now (key Space): sound + visual reaction." title="Fire a /trig impact now (key Space)">/trig</button></span></div>
+      <div class="row" data-help="Rendered frames per second · number of OSC messages received from the sequencer."><label>FPS</label><span class="dim">msgs <span id="oscCount">0</span></span><span class="val" id="fps">--</span></div>
     </div>
     <div class="box"><div class="sec">AUDIO</div><div class="body" id="secAudio"></div></div>
+    <div class="box"><div class="sec">FX — REVERB / DELAY</div><div class="body" id="secFx"></div></div>
+    <div class="box"><div class="sec">STRUCTURE</div><div class="body" id="secStruct"></div></div>
+    <div class="box ver"><div class="sec" id="hLayers">LAYERS</div><div class="body" id="secLayers"></div></div>
     <div class="box ver"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
     <div class="box ver"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
     <div class="box ver"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
     <div class="box"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
     <div id="help">Hover any parameter to see what it does. Sections with a red edge belong to the selected version.</div>
   </div>
 </div>

@@ -14,7 +14,8 @@ const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: 
 
 export function createV1(core) {
   // version params (persist across hot switches) — audio, look and camera params live in core.P
-  const VP = { pNum: 1500, minDist: .06, maxDist: .38, lineCap: 60000, slitStretch: .72, deform: .075, mode: -1, ptDensity: 1, contours: 1, hullPts: 80 };
+  const VP = { pNum: 1500, minDist: .06, maxDist: .38, lineCap: 60000, slitStretch: .72, deform: .075, mode: -1, ptDensity: 1, contours: 1, hullPts: 80,
+    layers: { mesh: true, points: true, envelope: true, plexus: true, slit: true, slitAlways: false } };
   const keep = { src: null, name: 'procedural bust', q: new THREE.Quaternion() };   // loaded model + orientation survive dispose()
   let S = null, loading = false;
   const clampDist = k => {
@@ -30,6 +31,15 @@ export function createV1(core) {
     load: { formats: '.glb · .gltf (+.bin) · .obj · .ply · .stl', accept: MESH_ACCEPT, unit: 'vertices', defaultLabel: 'BUST' },
     keys: 'M render mode',
     ui: {
+      layers: [
+        { key: 'mesh', label: 'mesh', help: 'The sculpture surface (shading + contour lines).' },
+        { key: 'points', label: 'points', help: 'The scan points of the source vertices.' },
+        { key: 'envelope', label: 'envelope', help: 'The faceted convex-hull envelope, its red tension edges and pins.' },
+        { key: 'plexus', label: 'plexus', help: 'The orbiting particles and their P / L lines.' },
+        { key: 'slit', label: 'slit-scan fx', soloSet: L => { const on = !L.slitAlways; L.slit = true; L.slitAlways = on; },
+          help: 'The 2D post effect: slit-scan, spectral stretch, fracture line, block glitch. Off = the clean 3D image. SOLO = permanent full-frame slit-scan of whatever layers are visible (the slit-scan needs an image to scan).' },
+        { key: 'slitAlways', label: 'slit-scan always', solo: false, help: 'Keeps the slit-scan running permanently over the whole frame instead of only during bursts — the image becomes pure slit-scan.' },
+      ],
       source: [
         { t: 'select', label: 'render mode', options: ['auto', ...MODE_NAMES], get: modeName, set: setModeName,
           help: 'How the sculpture is drawn. sculpt = shaded surface + contour lines + points · scan = point cloud only · slice = dense thin contour slices · mass = solid shaded mass. auto = changes on every camera cut. Key M cycles.' },
@@ -422,9 +432,11 @@ function build(core, VP, keep, isLoading) {
   }
   function updateCam(dt) {
     const p = CAM.pre; CAM.th += CAM.spd * dt * P.orbit;
-    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    const N = core.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;   // + mouse navigation
+    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0); camera.lookAt(0, p.ty, 0); if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r); camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS[0].fov; camera.updateProjectionMatrix();
 
@@ -581,7 +593,8 @@ function build(core, VP, keep, isLoading) {
     }
     const e = s => Math.exp(-dt / s);
     fx.pulse *= e(.2); fx.seqEnv *= e(.12); fx.streamEnv *= e(.09); fx.distBoost *= e(.16); fx.quant *= e(.14); fx.slice *= e(.1);
-    const slitT = (time < fx.slitUntil || core.keys.S) ? 1 : 0;
+    const slitT = VP.layers.slit && (time < fx.slitUntil || core.keys.S || VP.layers.slitAlways) ? 1 : 0;
+    if (!VP.layers.slit) fx.streamEnv = 0;
     fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(.09);
 
     // sculpture
@@ -590,6 +603,13 @@ function build(core, VP, keep, isLoading) {
     sculptMat.uniforms.uCFreq.value = MODES[modeIdx].cfreq * VP.contours;
     sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
     sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
+    const Ly = VP.layers;   // isolate elements
+    sculpt.visible = Ly.mesh && !MODEL.isPts;
+    const basePts = MODEL.isPts ? Math.max(.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
+    sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, .8);   // points alone: make them readable
+    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0;
+    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
+    PL.points.visible = PL.lines.visible = Ly.plexus;
     const sc = 1 + .025 * fx.pulse; Hull.lines.scale.setScalar(sc); Hull.fill.scale.setScalar(sc); Hull.pts.scale.setScalar(sc);
 
     // plexus
@@ -602,7 +622,7 @@ function build(core, VP, keep, isLoading) {
   function render(renderer, target) {
     renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
 
-    const held = core.keys.S, slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    const held = VP.layers.slit && (core.keys.S || VP.layers.slitAlways), slitOn = fx.slitEnv, W = post.u.uRes.value.x;
     slit.u.tScene.value = rtScene.texture; slit.u.tPrev.value = rtA.texture;
     slit.u.uSpeed.value = (.003 + .012 * VP.slitStretch) * dt * 60;
     slit.u.uSlitW.value = Math.max(slit.u.uSpeed.value * 1.05, 1.5 / W);
@@ -618,8 +638,8 @@ function build(core, VP, keep, isLoading) {
     U.uBandDensity.value = streamOnly ? .14 : held ? .85 : fx.bandDensity;
     U.uPan.value = held ? 0 : fx.pan; U.uBandSeed.value = fx.bandSeed; U.uBlockSeed.value = fx.blockSeed;
     U.uFracture.value = Math.max(slitOn, fx.streamEnv * .6);
-    U.uGlitch.value = P.glitch * Math.max(fx.seqEnv * .9, fx.pulse * .2);
-    U.uRGB.value = P.glitch * fx.seqEnv * .0035;
+    U.uGlitch.value = VP.layers.slit ? P.glitch * Math.max(fx.seqEnv * .9, fx.pulse * .2) : 0;
+    U.uRGB.value = VP.layers.slit ? P.glitch * fx.seqEnv * .0035 : 0;
     renderer.setRenderTarget(target); renderer.render(post.s, quadCam);
   }
   function dispose() {

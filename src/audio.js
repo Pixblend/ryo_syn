@@ -92,10 +92,63 @@ export class AudioEngine {
     const off = Math.max(0, Math.min(buf.duration - .01, offset));
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .001);
     g.gain.setValueAtTime(vel, t + Math.max(.0015, dur - .003)); g.gain.linearRampToValueAtTime(0, t + dur);
-    s.connect(g); g.connect(p); p.connect(this.in);
+    s.connect(g); g.connect(p); p.connect(this.tr.smp);
     s.start(t, off, dur * rate + .01); s.stop(t + dur + .02);
   }
-  sampleOn() { return this.samples.length && rand() < this.P.sampleMix; }
+  // sample mix = crossfade synth ↔ samples: 0 = pure synthesis, 1 = only samples (silence if none loaded)
+  sampleOn() { return rand() < this.P.sampleMix; }
+  setMix() {
+    if (!this.ctx || !this.in) return;
+    const m = this.P.sampleMix, t = this.ctx.currentTime, syn = Math.min(1, 2 * (1 - m)), smp = Math.min(1, 2 * m), dry = this.P.dry;
+    const set = (n, v) => n.gain.setTargetAtTime(v, t, .03);
+    set(this.in, syn * dry); set(this.droneMix, syn * dry); set(this.smpIn, smp * dry);
+    for (const k of ['rev', 'del']) { set(this.fx[k].pre.synth, syn); set(this.fx[k].pre.smp, smp); }
+  }
+  /* ── reverb + delay: per-track on/off sends (matrix), wet returns, dry level ─────────────── */
+  setFX() {
+    if (!this.ctx || !this.fx) return;
+    const P = this.P, t = this.ctx.currentTime, F = this.fx;
+    for (const tr in this.sends) for (const k of ['rev', 'del']) this.sends[tr][k].gain.setTargetAtTime(P.fx[tr] && P.fx[tr][k] ? 1 : 0, t, .02);
+    F.rev.ret.gain.setTargetAtTime(P.revWet * 1.4, t, .03);
+    F.del.ret.gain.setTargetAtTime(P.delWet, t, .03);
+    const dt = Math.max(.01, P.delTime / 1000);
+    F.del.l.delayTime.setTargetAtTime(dt, t, .05); F.del.r.delayTime.setTargetAtTime(dt, t, .05);
+    F.del.fbL.gain.setTargetAtTime(P.delFb, t, .03); F.del.fbR.gain.setTargetAtTime(P.delFb, t, .03);
+    if (Math.abs(F.rev.size - P.revSize) > .05) { F.rev.size = P.revSize; F.rev.conv.buffer = this.ir(P.revSize); }
+    this.setMix();
+  }
+  ir(sec) {   // stereo noise impulse with exponential decay and a darkening tail
+    const c = this.ctx, n = Math.floor(sec * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < n; i++) { const x = i / n, k = .25 + .7 * x; lp = lp * k + (rand() * 2 - 1) * (1 - k); d[i] = lp * Math.exp(-6.9 * x) * (1 + x); }
+    }
+    return b;
+  }
+  buildFX() {
+    const c = this.ctx, mk = () => c.createGain();
+    const rev = { pre: { synth: mk(), smp: mk() }, ret: mk(), conv: c.createConvolver(), size: this.P.revSize };
+    rev.conv.buffer = this.ir(rev.size);
+    rev.pre.synth.connect(rev.conv); rev.pre.smp.connect(rev.conv); rev.conv.connect(rev.ret); rev.ret.connect(this.master);
+    // stereo ping-pong delay with a darkening feedback loop
+    const del = { pre: { synth: mk(), smp: mk() }, ret: mk(), l: c.createDelay(2), r: c.createDelay(2), fbL: mk(), fbR: mk(), lp: c.createBiquadFilter(), m: c.createChannelMerger(2) };
+    del.lp.type = 'lowpass'; del.lp.frequency.value = 4200;
+    for (const g of [del.pre.synth, del.pre.smp]) g.connect(del.lp);
+    del.lp.connect(del.l); del.l.connect(del.fbL); del.fbL.connect(del.r); del.r.connect(del.fbR); del.fbR.connect(del.l);
+    del.l.connect(del.m, 0, 0); del.r.connect(del.m, 0, 1); del.m.connect(del.ret); del.ret.connect(this.master);
+    this.fx = { rev, del };
+    this.sends = {};
+  }
+  track(name, dest, group) {   // a voice bus: dry → dest, plus one on/off send per effect
+    const c = this.ctx, g = c.createGain(); g.connect(dest);
+    if (this.sends[name]) for (const k in this.sends[name]) this.sends[name][k].disconnect();
+    this.sends[name] = {};
+    for (const k of ['rev', 'del']) {
+      const sd = c.createGain(); sd.gain.value = this.P.fx[name] && this.P.fx[name][k] ? 1 : 0;
+      g.connect(sd); sd.connect(this.fx[k].pre[group]); this.sends[name][k] = sd;
+    }
+    return g;
+  }
 
   async start() {
     this.ensure();
@@ -103,7 +156,13 @@ export class AudioEngine {
     const c = this.ctx;
     // fresh input bus: anything still scheduled from a previous session is orphaned
     if (this.in) this.in.disconnect();
-    this.in = c.createGain(); this.in.connect(this.master);
+    if (this.smpIn) this.smpIn.disconnect();
+    this.in = c.createGain(); this.in.connect(this.master);          // synthesized voices (dry)
+    this.smpIn = c.createGain(); this.smpIn.connect(this.master);    // dropped samples (dry)
+    for (const n of ['sub', 'click', 'noise']) { if (this.tr[n]) this.tr[n].disconnect(); this.tr[n] = this.track(n, this.in, 'synth'); }
+    if (this.tr.smp) this.tr.smp.disconnect();
+    this.tr.smp = this.track('smp', this.smpIn, 'smp');
+    this.setFX();
     this.master.gain.cancelScheduledValues(c.currentTime);
     this.master.gain.setValueAtTime(0, c.currentTime);
     this.master.gain.linearRampToValueAtTime(this.P.master, c.currentTime + .05);
@@ -153,12 +212,14 @@ export class AudioEngine {
     this.crk = mk(1, (d, n) => { let v = 0; for (let i = 0; i < n; i++) { if (rand() < .0016) v = (rand() < .5 ? -1 : 1) * (.5 + rand() * .5); d[i] = v; v *= .55; } });
 
     // drone bus: duck (impacts) → tension (silences) → master
+    this.buildFX(); this.tr = {};
     this.duck = c.createGain(); this.tension = c.createGain();
-    this.duck.connect(this.tension); this.tension.connect(this.master);
+    this.droneMix = c.createGain(); this.duck.connect(this.tension); this.tension.connect(this.droneMix); this.droneMix.connect(this.master);
+    this.tr.fm = this.track('fm', this.duck, 'synth'); this.tr.air = this.track('air', this.duck, 'synth');
     // A: metallic FM grains (irrational ratio), hard-panned
-    this.dA = new FMVoice(c, this.duck, { f: 1318.5, ratio: Math.SQRT2, index: 2.2, ftype: 'highpass', ffreq: 700 });
+    this.dA = new FMVoice(c, this.tr.fm, { f: 1318.5, ratio: Math.SQRT2, index: 2.2, ftype: 'highpass', ffreq: 700 });
     // B: low inharmonic FM drone (continuous bed)
-    this.dB = new FMVoice(c, this.duck, { f: 55, ratio: 3.17, index: 1.2, ftype: 'lowpass', ffreq: 1900, q: 2 });
+    this.dB = new FMVoice(c, this.tr.fm, { f: 55, ratio: 3.17, index: 1.2, ftype: 'lowpass', ffreq: 1900, q: 2 });
     // C: metallic air — noise through narrow resonators
     const air = c.createBufferSource(); air.buffer = this.white; air.loop = true;
     this.air = c.createGain(); this.air.gain.value = 0;
@@ -166,7 +227,7 @@ export class AudioEngine {
       const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
       air.connect(bp); bp.connect(this.air);
     }
-    this.air.connect(this.duck); air.start();
+    this.air.connect(this.tr.air); air.start();
   }
 
   /* ── voices ─────────────────────────────────────────────────────── */
@@ -176,7 +237,7 @@ export class AudioEngine {
     o.frequency.exponentialRampToValueAtTime(f, t + .03);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel * .92, t + .0012);
     g.gain.exponentialRampToValueAtTime(.0008, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .006);
-    o.connect(g); g.connect(this.in); o.start(t); o.stop(t + dur + .02);
+    o.connect(g); g.connect(this.tr.sub); o.start(t); o.stop(t + dur + .02);
     this.vNoise(t, vel * .16, 5200, .8, .0025, 0, 'highpass', this.white);
   }
   vNoise(t, vel, f, q, dur, pan, type, buf, rate = 1) {
@@ -186,7 +247,7 @@ export class AudioEngine {
     const v = Math.max(1e-4, vel * (type === 'bandpass' ? 1 + q * .12 : 1));
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .0003);
     g.gain.exponentialRampToValueAtTime(.0006, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .002);
-    s.connect(fl); fl.connect(g); g.connect(p); p.connect(this.in);
+    s.connect(fl); fl.connect(g); g.connect(p); p.connect(buf === this.white ? this.tr.click : this.tr.noise);
     s.start(t, rand() * (buf.duration - .2)); s.stop(t + dur + .01);
   }
   vTone(t, vel, f, f2, dur, pan, type = 'sine') {
@@ -195,12 +256,12 @@ export class AudioEngine {
     p.pan.value = pan;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .0004);
     g.gain.setValueAtTime(vel, t + dur * .6); g.gain.linearRampToValueAtTime(0, t + dur);
-    o.connect(g); g.connect(p); p.connect(this.in); o.start(t); o.stop(t + dur + .01);
+    o.connect(g); g.connect(p); p.connect(this.tr.click); o.start(t); o.stop(t + dur + .01);
   }
   impact(t) {
     const f = this.root < 50 ? this.root : 41.2;
     this.vSub(t, 1, f, .95);
-    if (this.sampleOn()) { const sm = this.samples[(rand() * this.samples.length) | 0]; this.vSample(t, .8, sm.buf, 0, Math.min(.6, sm.dur), 0); }
+    if (this.samples.length && this.sampleOn()) { const sm = this.samples[(rand() * this.samples.length) | 0]; this.vSample(t, .8, sm.buf, 0, Math.min(.6, sm.dur), 0); }
     this.vNoise(t, .5, 1700, .7, .07, 0, 'highpass', this.white);
     this.vNoise(t, .34, 8000, .7, .014, -1, 'highpass', this.sh, 1.7);
     this.vNoise(t, .34, 8000, .7, .014, 1, 'highpass', this.sh, 1.25);
@@ -291,7 +352,12 @@ export class AudioEngine {
       if (r.voice === 'click') { dur = .002 + rand() * .004; this.vNoise(tk, vel * .8, f, 2 + rand() * 7, dur, pan, 'bandpass', this.white); }
       else if (r.voice === 'sh') { dur = .006 + rand() * .008; this.vNoise(tk, vel * .55, Math.min(f * .4, 6000), .7, dur, pan, 'highpass', this.sh, .5 + fr * 2); }
       else if (r.voice === 'bleep') { dur = .004 + rand() * .006; this.vTone(tk, vel * .16, Math.min(f, 15000), Math.min(f, 15000), dur, pan); }
-      else if (r.voice === 'sample' && this.samples[r.smp]) {   // stuttered grains of a dropped sample
+      else if (r.voice === 'sample') {   // stuttered grains of a dropped sample (silent when none is loaded)
+        const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + .03) - tk;
+        dur = Math.min(.09, Math.max(.008, g0 * .9));
+        if (sm) this.vSample(tk, vel * .9, sm.buf, r.off * (sm.dur - .1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - .5) * (r.fEnd > r.f0 ? 1 : -1)));
+      }
+      else if (false) {
         const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + .03) - tk;
         dur = Math.min(.09, Math.max(.008, g0 * .9));
         this.vSample(tk, vel * .9, sm.buf, r.off * (sm.dur - .1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - .5) * (r.fEnd > r.f0 ? 1 : -1)));
@@ -315,7 +381,7 @@ export class AudioEngine {
       const f = pal.f * Math.pow(2, (rand() - .5) * .5), dur = .002 + rand() * .011;
       if (this.sampleOn()) {   // a dropped sample slice replaces the click
         const sm = this.samples[(rand() * this.samples.length) | 0], d = .03 + rand() * .12;
-        this.vSample(t, s.click.vel, sm.buf, rand() * (sm.dur - d), d, pan);
+        if (sm) this.vSample(t, s.click.vel, sm.buf, rand() * (sm.dur - d), d, pan);
       } else if (pal.pop) this.vTone(t, s.click.vel * .6, 220 + rand() * 600, 120, .007, pan);
       else this.vNoise(t, s.click.vel, f, pal.q, dur, pan, pal.type, this[pal.buf]);
       Bus.push(t, 'trig', { intensity: .16 + s.click.vel * .3, freq: f, dur, pan, accent: false, src: 'click' });

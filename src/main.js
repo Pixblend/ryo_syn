@@ -7,13 +7,15 @@ import { AudioEngine } from './audio.js';
 import { fullscreenPass, quadCam } from './shared.js';
 import { VERSION_FACTORIES } from './versions/index.js';
 
-const BUILD = '2.1';
+const BUILD = '2.3';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const AUDIO_EXT = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aif', 'aiff', 'opus', 'webm'];
 const AUDIO_ACCEPT = AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*';
 const P = {
   bpm: 140, master: .8, section: 'auto', sampleMix: .5,                 // audio
-  glitch: .65, mono: false, invCh: false, strobe: !reduceMotion,          // look
+  dry: 1, revWet: .35, revSize: 2.6, delWet: .28, delTime: 321, delFb: .42, // fx returns
+  fx: { sub: { rev: 0, del: 0 }, click: { rev: 0, del: 1 }, noise: { rev: 1, del: 0 }, fm: { rev: 1, del: 0 }, air: { rev: 1, del: 0 }, smp: { rev: 1, del: 1 } },
+  glitch: .65, mono: false, keepRed: true, invCh: false, strobe: !reduceMotion,          // look
   camCut: true, orbit: 1, spin: 1, rotStep: 90,                           // camera & orientation
 };
 const keys = { S: false };
@@ -27,13 +29,13 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setClearColor(0x000000, 1);
 const rtOut = new THREE.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 // monochrome + black/white inversion that keeps the surgical red red (gray/red mixes invert like v1 always did)
-const final = fullscreenPass({ tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 } }, /* glsl */`
-  uniform sampler2D tIn; uniform float uInvert,uMono; varying vec2 vUv;
+const final = fullscreenPass({ tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 } }, /* glsl */`
+  uniform sampler2D tIn; uniform float uInvert,uMono,uKeepRed; varying vec2 vUv;
   void main(){
     vec3 col=clamp(texture2D(tIn,vUv).rgb,0.0,1.0);
     float redness=(col.r-max(col.g,col.b))/max(col.r,1e-3);
     float grayRed=step(abs(col.g-col.b),0.03)*step(col.g,col.r+0.001);
-    float isRed=max(grayRed,smoothstep(0.55,0.8,redness));
+    float isRed=max(grayRed,smoothstep(0.55,0.8,redness))*uKeepRed;
     col=mix(col,mix(vec3(dot(col,vec3(0.299,0.587,0.114))),col,isRed),uMono);
     float m=min(col.r,min(col.g,col.b)), c=max(col.r-m,0.0);
     vec3 keepRed=vec3(1.0-m-c)+c*vec3(1.0,0.1,0.1);
@@ -90,6 +92,7 @@ function render(box, items, obj) {
     if (it.help) { el.dataset.help = it.help; el.title = it.help; }
     const lab = () => { const l = document.createElement('label'); l.textContent = it.label; return l; };
     if (it.t === 'sub') { el.className = 'sub'; el.textContent = it.label; }
+    else if (it.t === 'note') { el.className = 'note'; el.textContent = it.text; }
     else if (it.t === 'range') {
       el.className = 'row';
       const inp = document.createElement('input'), o = document.createElement('span'), l = lab();
@@ -169,6 +172,44 @@ function render(box, items, obj) {
           d.append(n, x); el.appendChild(d);
         });
       });
+    } else if (it.t === 'layers') {   // one row per scene element: ON/OFF + SOLO
+      el.className = 'layers';
+      const L = it.obj;
+      for (const ly of it.items) {
+        const r = document.createElement('div'); r.className = 'row lrow';
+        if (ly.help) { r.dataset.help = ly.help; r.title = ly.help; }
+        const l = document.createElement('label'); l.textContent = ly.label;
+        const solo = document.createElement('button'); solo.type = 'button'; solo.className = 'solo'; solo.textContent = 'SOLO';
+        const tg = document.createElement('button'); tg.type = 'button'; tg.className = 'tog';
+        if (ly.solo === false) solo.style.visibility = 'hidden';
+        tg.addEventListener('click', () => { L[ly.key] = !L[ly.key]; syncUI(); tg.blur(); });
+        solo.addEventListener('click', () => {
+          if (ly.soloSet) { ly.soloSet(L); syncUI(); solo.blur(); return; }
+          const only = it.items.filter(x => x.solo !== false);
+          const already = only.every(x => L[x.key] === (x.key === ly.key));
+          for (const x of only) L[x.key] = already ? true : x.key === ly.key;   // second click restores all
+          syncUI(); solo.blur();
+        });
+        r.append(l, solo, tg); el.appendChild(r);
+        out.ctl.push(() => { tg.textContent = L[ly.key] ? 'ON' : 'OFF'; tg.setAttribute('aria-pressed', !!L[ly.key]); });
+      }
+    } else if (it.t === 'matrix') {   // tracks × effects on/off grid
+      el.className = 'matrix';
+      const head = document.createElement('div'); head.className = 'mrow mhead';
+      head.innerHTML = '<span></span>' + it.cols.map(c => `<span>${c[1]}</span>`).join('');
+      el.appendChild(head);
+      for (const [key, label, help] of it.rows) {
+        const r = document.createElement('div'); r.className = 'mrow';
+        if (help) { r.dataset.help = help; r.title = help; }
+        const l = document.createElement('label'); l.textContent = label; r.appendChild(l);
+        for (const [ck] of it.cols) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'tog';
+          b.addEventListener('click', () => { it.obj[key][ck] = it.obj[key][ck] ? 0 : 1; it.on(); syncUI(); b.blur(); });
+          r.appendChild(b);
+          out.ctl.push(() => { const v = !!it.obj[key][ck]; b.textContent = v ? 'ON' : '·'; b.setAttribute('aria-pressed', v); });
+        }
+        el.appendChild(r);
+      }
     } else if (it.t === 'html') { el.className = it.cls || ''; el.innerHTML = it.html; }
     box.appendChild(el);
   }
@@ -205,21 +246,44 @@ ORDER.forEach((id, i) => {
 const AUDIO_UI = [
   { t: 'info', label: 'engine', mid: () => engine.running ? 'live synthesis · running' : 'live synthesis · stopped',
     help: 'Every sound is synthesized live in the browser with the Web Audio API: sine sub-bass with a pitch drop, filtered white / sample-and-hold noise clicks, FM drones hard-panned L/R, resonant noise. No audio file is used, unless you drop your own samples below.' },
-  { t: 'range', key: 'bpm', label: 'bpm', min: 0, max: 200, step: 1, dec: 0,
+  { t: 'range', key: 'bpm', label: 'bpm', min: 0, max: 500, step: 1, dec: 0,
     help: 'Tempo of the sequencer (16th-note grid, ratchets down to 1/128). 0 freezes the sequencer: only the drones keep sounding.' },
   { t: 'range', key: 'master', label: 'master', min: 0, max: 1, step: .01, dec: 2, on: () => engine.setVolume(P.master),
     help: 'Output volume (a limiter at -3 dB catches the peaks).' },
-  { t: 'select', label: 'section', key: 'section', options: ['auto', 'pulse', 'fracture', 'stream', 'void'], on: () => engine.lockSection(),
-    help: 'Structure of the music. pulse = regular sub hits and clicks · fracture = sparse hits, tense silences, many bursts · stream = continuous 1/32 data stream · void = near silence ending on an impact. auto = the engine moves between them by itself. A choice starts on the next bar.' },
-  { t: 'info', label: 'now playing', mid: () => engine.sectionName ? engine.sectionName + (P.section === 'auto' ? '' : ' (locked)') : '—', get: () => 'bar ' + engine.bar,
-    help: 'Section currently playing and bar counter.' },
   { t: 'sub', label: 'samples' },
   { t: 'drop', title: () => 'DROP AUDIO SAMPLES', sub: () => 'wav · mp3 · ogg · flac · m4a — first 3 s kept, 4 max — or click',
     on: () => core.pickFiles(AUDIO_ACCEPT, addSamples), files: f => addSamples(f),
     help: 'Your own sounds join the engine: cut into stuttered grains inside the bursts (/seq), replacing some clicks (/trig), and played on impacts. Each file is reduced to its first 3 seconds, mono, normalized. You can also drop audio anywhere on the screen.' },
   { t: 'list', rows: () => engine.samples.map(s => `${s.name}  ${s.dur.toFixed(2)}s${s.trimmed ? ' (cut to 3 s)' : ''}`), remove: i => engine.removeSample(i), empty: 'no sample — 100 % synthesis' },
-  { t: 'range', key: 'sampleMix', label: 'sample mix', min: 0, max: 1, step: .01, dec: 2,
-    help: 'How often the dropped samples replace the synthesized clicks and burst voices (0 = never, 1 = as often as possible). No effect without samples.' },
+  { t: 'range', key: 'sampleMix', label: 'sample mix', min: 0, max: 1, step: .01, dec: 2, on: () => engine.setMix(),
+    help: 'Crossfade between the synthesis and your samples. 0 = pure synthesis · 0.5 = both at full level, samples replace half the clicks and burst voices · 1 = only the samples (silence if none is loaded). The visuals keep reacting either way.' },
+];
+const fxOn = () => engine.setFX();
+const FX_UI = [
+  { t: 'matrix', obj: P.fx, on: fxOn, cols: [['rev', 'REVERB'], ['del', 'DELAY']],
+    help: 'Send matrix: which tracks feed the reverb and the delay. ON = the track is sent to that effect.',
+    rows: [
+      ['sub', 'sub bass', 'The sine sub-bass hits (40–70 Hz).'],
+      ['click', 'clicks', 'Filtered white-noise clicks, pops and high bleeps, single hits and bursts.'],
+      ['noise', 'noise / S&H', 'Sample-and-hold and crackle noise bursts (digital grit).'],
+      ['fm', 'FM drones', 'The two FM voices: metallic grains hard-panned L/R and the low drone.'],
+      ['air', 'metallic air', 'Noise through narrow resonators: the metallic breath under everything.'],
+      ['smp', 'samples', 'Your dropped audio samples.'],
+    ] },
+  { t: 'range', key: 'dry', label: 'dry', min: 0, max: 1, step: .01, dec: 2, on: fxOn, help: 'Level of the direct (unprocessed) sound of every track. 0 = only the effect returns.' },
+  { t: 'sub', label: 'reverb' },
+  { t: 'range', key: 'revWet', label: 'reverb wet', min: 0, max: 1, step: .01, dec: 2, on: fxOn, help: 'Return level of the reverb (only tracks switched ON in the matrix feed it).' },
+  { t: 'range', key: 'revSize', label: 'reverb size', min: .2, max: 8, step: .1, dec: 1, unit: 's', on: fxOn, help: 'Length of the reverb tail in seconds (small room → huge hall).' },
+  { t: 'sub', label: 'delay' },
+  { t: 'range', key: 'delWet', label: 'delay wet', min: 0, max: 1, step: .01, dec: 2, on: fxOn, help: 'Return level of the stereo ping-pong delay.' },
+  { t: 'range', key: 'delTime', label: 'delay time', min: 10, max: 1500, step: 1, dec: 0, unit: 'ms', on: fxOn, help: 'Time between echoes. Tip: 60000 / bpm / 4 = one 16th note (≈107 ms at 140 bpm).' },
+  { t: 'range', key: 'delFb', label: 'feedback', min: 0, max: .92, step: .01, dec: 2, on: fxOn, help: 'How many echoes: 0 = a single repeat, 0.9 = long, darkening trails.' },
+];
+const STRUCTURE_UI = [
+  { t: 'select', label: 'section', key: 'section', options: ['auto', 'pulse', 'fracture', 'stream', 'void'], on: () => engine.lockSection(),
+    help: 'Structure of the music. pulse = regular sub hits and clicks · fracture = sparse hits, tense silences, many bursts · stream = continuous 1/32 data stream · void = near silence ending on an impact. auto = the engine moves between them by itself. A choice starts on the next bar.' },
+  { t: 'info', label: 'now playing', mid: () => engine.sectionName ? engine.sectionName + (P.section === 'auto' ? '' : ' (locked)') : '—', get: () => 'bar ' + engine.bar,
+    help: 'Section currently playing and bar counter.' },
 ];
 const CAMERA_UI = [
   { t: 'toggle', key: 'camCut', label: 'Cam Cut Auto', hint: 'hard cuts',
@@ -228,7 +292,11 @@ const CAMERA_UI = [
     help: 'Speed of the slow camera orbit around the subject (0 = still camera).' },
   { t: 'range', key: 'spin', label: 'subject spin', min: 0, max: 4, step: .05, dec: 2,
     help: 'Speed at which the subject itself turns on its vertical axis (0 = no spin).' },
-  { t: 'buttons', items: [{ label: 'CUT NOW', on: () => active && active.cut(), help: 'Jump to a new camera framing (key C).' }] },
+  { t: 'buttons', items: [
+    { label: 'CUT NOW', on: () => active && active.cut(), help: 'Jump to a new camera framing (key C).' },
+    { label: 'RESET VIEW', on: () => Object.assign(nav, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }), help: 'Forget the mouse navigation (also: double-click on the 3D view).' },
+  ] },
+  { t: 'note', text: 'mouse on the 3D view: left drag = orbit · wheel = zoom · right drag (or shift+drag) = pan · double-click = reset' },
   { t: 'sub', label: 'orientation of the source' },
   { t: 'range', key: 'rotStep', label: 'rotation step', min: 1, max: 180, step: 1, dec: 0, unit: '°', on: () => syncUI(),
     help: 'Angle added by each rotation button below (key O = X+, Shift+O = X−). Works on any source: procedural, generated or loaded.' },
@@ -240,7 +308,8 @@ const CAMERA_UI = [
 const LOOK_UI = [
   { t: 'range', key: 'glitch', label: 'glitchIntensity', min: 0, max: 1, step: .01, dec: 2,
     help: 'Global strength of the reactions to the sound: particle kicks, block glitch, RGB split, quantise, slicing depth, overlay shake.' },
-  { t: 'toggle', key: 'mono', label: 'Monochrome', hint: 'keeps the red', help: 'Turns every colour to grey except the surgical red (#ff1a1a).' },
+  { t: 'toggle', key: 'mono', label: 'Monochrome', hint: 'all greys', help: 'Turns every colour to grey (the surgical red too, unless keep the red is on).' },
+  { t: 'toggle', key: 'keepRed', label: 'keep the red', hint: '#ff1a1a', help: 'Protects the surgical red (#ff1a1a): it stays red in Monochrome and in the black / white inversion. Off = the red is greyed / inverted like everything else.' },
   { t: 'toggle', key: 'invCh', label: 'invCh', hint: 'black / white', help: 'Permanent negative: white background, black geometry; the red stays red. Key I.' },
   { t: 'toggle', key: 'strobe', label: 'strobe', hint: '1–3 frame flash', help: 'Flashes of 1 to 3 inverted frames on strong impacts. Turn off if flashing images bother you.' },
 ];
@@ -252,7 +321,7 @@ const OSC_UI = [
   { t: 'buttons', items: [{ label: 'SEND /trig', on: () => engine.forceTrig(), help: 'Fire an impact by hand (key Space).' }] },
 ];
 staticUI = [
-  render($('secAudio'), AUDIO_UI, P), render($('secCam'), CAMERA_UI, P),
+  render($('secAudio'), AUDIO_UI, P), render($('secStruct'), STRUCTURE_UI, P), render($('secFx'), FX_UI, P), render($('secCam'), CAMERA_UI, P),
   render($('secLook'), LOOK_UI, P), render($('secOsc'), OSC_UI, P),
 ];
 
@@ -265,13 +334,14 @@ function loadUI(v) {
     { t: 'drop', title: () => `DROP A 3D FILE — ${v.id}`, sub: () => `${v.load.formats} — or click to browse`,
       on: () => core.pickFiles(v.load.accept, routeFiles), files: f => routeFiles(f),
       help: `${v.id} reads ${v.load.formats}. You can also drop anywhere on the screen. A file meant for another version (${other}) switches to it automatically.` },
-    { t: 'text', id: 'srcUrl', label: 'load URL', placeholder: 'github.com/…/scan.glb  ⏎', on: loadFromURL,
-      help: 'Load a 3D file from the web instead of your disk: paste a GitHub file link (github.com/…/blob/…), a raw link or a path in the repo, then press Enter. The same works at launch with ?src=… in the address. Needs a host that allows cross-origin reads (GitHub raw does; the claude.ai preview blocks outside requests).' },
     { t: 'buttons', items: [{ label: `DEFAULT: ${v.load.defaultLabel}`, on: () => v.reset(), help: 'Forget the loaded file and go back to the built-in subject.' }] },
   ];
 }
 function buildVersionUI(v) {
-  versionUI = [render($('secLoad'), loadUI(v), v.params), render($('secSource'), v.ui.source, v.params), render($('secAlgo'), v.ui.algo, v.params)];
+  versionUI = [render($('secLayers'), [{ t: 'layers', obj: v.params.layers, items: v.ui.layers,
+      help: 'Show or hide each element of the scene. SOLO keeps only that element.' }], v.params),
+    render($('secLoad'), loadUI(v), v.params), render($('secSource'), v.ui.source, v.params), render($('secAlgo'), v.ui.algo, v.params)];
+  $('hLayers').textContent = `LAYERS — ${v.id}`;
   $('hSource').textContent = `3D SOURCE — ${v.id}`;
   $('hAlgo').textContent = `ALGORITHM — ${v.id} :: ${v.tag}`;
 }
@@ -330,6 +400,7 @@ async function toggleEngine() {
   syncUI();
 }
 startBtn.addEventListener('click', toggleEngine);
+$('trigBtn').addEventListener('click', e => { engine.forceTrig(); e.currentTarget.blur(); });
 hint.addEventListener('click', () => { if (!engine.running) toggleEngine(); });
 
 /* samples */
@@ -409,6 +480,26 @@ async function loadFromURL(input) {
   }
 }
 
+/* mouse navigation on the 3D view: left drag = orbit, wheel = zoom, right drag = pan, double-click = reset */
+const nav = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 };
+core.nav = nav;
+{
+  const cv = $('c'); let drag = null;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { drag = { b: e.button, x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) / innerHeight, dy = (e.clientY - drag.y) / innerHeight;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.b === 2 || e.shiftKey) { nav.panX += dx * .9; nav.panY += dy * .9; }
+    else { nav.yaw -= dx * 3.2; nav.pitch = Math.max(-1.4, Math.min(1.4, nav.pitch + dy * 2.4)); }
+  });
+  const end = e => { drag = null; try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { e.preventDefault(); nav.zoom = Math.max(.08, Math.min(6, nav.zoom * Math.exp(e.deltaY * .0012))); }, { passive: false });
+  cv.addEventListener('dblclick', () => { Object.assign(nav, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }); note('/cam  view reset'); });
+}
+
 /* ════════════════════════════════════════════════════════════════════
    RESIZE + LOOP
    ════════════════════════════════════════════════════════════════════ */
@@ -453,7 +544,7 @@ function frame(now) {
   if (audio.hasWave) { let s = 0; for (const v of engine.waveL) { const x = (v - 128) / 128; s += x * x; } audio.rms = Math.sqrt(s / engine.waveL.length); } else audio.rms = 0;
   if (active) { active.update(time, audio); active.render(renderer, rtOut); }
   final.u.tIn.value = rtOut.texture;
-  final.u.uMono.value = P.mono ? 1 : 0;
+  final.u.uMono.value = P.mono ? 1 : 0; final.u.uKeepRed.value = P.keepRed ? 1 : 0;
   final.u.uInvert.value = (P.invCh ? 1 : 0) ^ (invFrames > 0 ? 1 : 0);
   if (invFrames > 0) invFrames--;
   renderer.setRenderTarget(null); renderer.render(final.s, quadCam);
@@ -467,6 +558,6 @@ $('build').textContent = 'v' + BUILD;
 setVersion(fromHash() || (VERSIONS[saved] ? saved : ORDER[0]));
 addEventListener('hashchange', () => { const h = fromHash(); if (h) setVersion(h); });
 const qSrc = new URLSearchParams(location.search).get('src');
-if (qSrc) { $('srcUrl').value = qSrc; loadFromURL(qSrc); }
+if (qSrc) loadFromURL(qSrc);   // launch with a file from git: ?src=…
 requestAnimationFrame(frame);
 window.ryo = { version: BUILD, engine, P, Bus, core, VERSIONS, setVersion, get active() { return active; } };

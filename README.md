@@ -1,6 +1,6 @@
 # ryo_syn
 
-**v2.1** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
+**v2.3** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
 
 | Version | What it is |
 | --- | --- |
@@ -29,7 +29,6 @@ https://pixblend.github.io/ryo_syn/?src=https://github.com/Pixblend/ryo_syn/blob
 ```
 
 - `?src=` accepts a path inside the repo, a raw URL, or a `github.com/…/blob/…` link (converted to `raw.githubusercontent.com` automatically).
-- The same field exists in the panel as **load URL**: paste the link and press ⏎.
 - Files stored with Git LFS aren't served by `raw.githubusercontent.com`, so keep scans under 100 MB or link them from another CORS-enabled host.
 
 ## Loading your own files
@@ -78,12 +77,15 @@ Hover any parameter and the help bar at the bottom of the panel explains what it
 | Section | Contents |
 | --- | --- |
 | Header | `INITIALIZE ENGINE`, version selector, `OSC / AUDIO SYNC` LED, FPS |
-| **AUDIO** | `bpm` (0–200; 0 freezes the sequencer), `master`, section (auto · pulse · fracture · stream · void, starting on the next bar), audio samples, `sample mix` |
-| **3D LOAD** | The same drop box for every version, `load URL`, current source and its count, back to the default subject |
+| **AUDIO** | `bpm` (0–500; 0 freezes the sequencer), `master`, audio samples, `sample mix` (crossfade: 0 = synthesis, 1 = samples only, silent without samples) |
+| **FX — REVERB / DELAY** | Send matrix: tracks (sub, clicks, noise/S&H, FM drones, metallic air, samples) × reverb / delay on/off. Also dry level, reverb wet and size, ping-pong delay wet, time and feedback. |
+| **STRUCTURE** | section: auto · pulse · fracture · stream · void (starts on the next bar) |
+| **LAYERS** | Show / hide / SOLO each element. v1: mesh, points, envelope, plexus, slit-scan fx (SOLO = permanent full-frame slit-scan). v2: splats, overlay. |
+| **3D LOAD** | The same drop box for every version, current source and its count, back to the default subject |
 | **3D SOURCE** | What is drawn from the source. v1: render mode, deform, points shown, contour lines, envelope points. v2: splat scale, splats shown, overlay lines. |
 | **ALGORITHM** | The version's own algorithms. v1: plexus P / L, slit-scan 2D. v2: anisotropy stretch, contraction, slicing. |
-| **CAMERA & ORIENTATION** | Auto cuts, orbit speed, subject spin, cut now, X / Y / Z rotation of any source by a configurable step, reset |
-| **LOOK** | glitchIntensity, Monochrome, invCh, strobe |
+| **CAMERA & ORIENTATION** | Auto cuts, orbit speed, subject spin, cut now, reset view, X / Y / Z rotation of any source by a configurable step. Mouse on the 3D view: left drag orbits, the wheel zooms, right drag pans, double-click resets. |
+| **LOOK** | glitchIntensity, Monochrome, keep the red, invCh, strobe |
 | **OSC** | LED, per-address counts, message log, `SEND /trig` |
 
 ### Sound
