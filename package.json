@@ -1,0 +1,14 @@
+{
+  "name": "ryo_syn",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Generative audiovisual piece — Web Audio glitch engine driving hot-swappable Three.js versions (mesh/plexus, 3D Gaussian Splatting).",
+  "scripts": {
+    "build": "node tools/build-standalone.mjs",
+    "serve": "npx serve ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
