@@ -10,38 +10,65 @@ import { MESH_EXT, MESH_ACCEPT, loadMeshFiles, prepareMeshGeometry } from '../lo
 
 const MODE_NAMES = ['sculpt', 'scan', 'slice', 'mass'];
 
+const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+
 export function createV1(core) {
-  // version params (persist across hot switches) — globals like glitch / invCh / camCut live in core.P
-  const VP = { pNum: 1500, minDist: .06, maxDist: .38, slitStretch: .72, deform: .075, mode: -1 };
-  const keep = { src: null, rot: 0, name: 'procedural bust' };   // a loaded model survives dispose()
+  // version params (persist across hot switches) — audio, look and camera params live in core.P
+  const VP = { pNum: 1500, minDist: .06, maxDist: .38, lineCap: 60000, slitStretch: .72, deform: .075, mode: -1, ptDensity: 1, contours: 1, hullPts: 80,
+    layers: { mesh: true, points: true, envelope: true, plexus: true, slit: true, slitAlways: false } };
+  const keep = { src: null, name: 'procedural bust', q: new THREE.Quaternion() };   // loaded model + orientation survive dispose()
   let S = null, loading = false;
   const clampDist = k => {
     if (k === 'minDist' && VP.minDist > VP.maxDist - .02) VP.maxDist = Math.min(.9, VP.minDist + .02);
     if (k === 'maxDist' && VP.maxDist < VP.minDist + .02) VP.minDist = Math.max(0, VP.maxDist - .02);
     core.syncUI();
   };
+  const modeName = () => VP.mode < 0 ? 'auto' : MODE_NAMES[VP.mode];
+  const setModeName = v => { VP.mode = v === 'auto' ? -1 : MODE_NAMES.indexOf(v); if (S) S.refreshMode(); };
   const mod = {
     id: 'v1', name: 'syn_mesh_plexus', tag: 'syn_mesh', label: 'v1 :: syn_mesh_plexus',
     params: VP, accept: MESH_EXT,
-    keys: 'M render mode · O rotate model',
-    ui: [
-      { t: 'sep', label: 'model  ryo_' },
-      { t: 'info', label: 'source', midId: 'mName', mid: () => keep.name, id: 'mVerts' },
-      { t: 'cycle', label: 'render', midId: 'modeNow', id: 'modeBtn', text: () => VP.mode < 0 ? 'auto' : 'lock', on: () => S && S.cycleMode() },
-      { t: 'range', key: 'deform', label: 'deform', min: 0, max: .25, step: .005, dec: 3 },
-      { t: 'buttons', items: [
-        { label: 'LOAD…', on: () => core.pickFiles(MESH_ACCEPT, f => mod.onDrop(f)) },
-        { label: 'ROT X 90°', on: () => S && S.rotateModel() },
-        { label: 'BUST', on: () => S && S.resetBust() },
-      ] },
-      { t: 'sep', label: 'plexus  P / L' },
-      { t: 'range', key: 'pNum', label: 'pNum', min: 100, max: 3000, step: 50, dec: 0 },
-      { t: 'range', key: 'minDist', label: 'minDist', min: 0, max: .4, step: .005, dec: 3, on: () => clampDist('minDist') },
-      { t: 'range', key: 'maxDist', label: 'maxDist', min: .05, max: .9, step: .005, dec: 3, on: () => clampDist('maxDist') },
-      { t: 'info', label: 'lNum', id: 'lNum', get: () => S ? S.lNum() : 0 },
-      { t: 'sep', label: 'post  slit-scan 2D' },
-      { t: 'range', key: 'slitStretch', label: 'slitScanStretch', min: 0, max: 1, step: .01, dec: 2 },
-    ],
+    load: { formats: '.glb · .gltf (+.bin) · .obj · .ply · .stl', accept: MESH_ACCEPT, unit: 'vertices', defaultLabel: 'BUST' },
+    keys: 'M render mode',
+    ui: {
+      layers: [
+        { key: 'mesh', label: 'mesh', help: 'The sculpture surface (shading + contour lines).' },
+        { key: 'points', label: 'points', help: 'The scan points of the source vertices.' },
+        { key: 'envelope', label: 'envelope', help: 'The faceted convex-hull envelope, its red tension edges and pins.' },
+        { key: 'plexus', label: 'plexus', help: 'The orbiting particles and their P / L lines.' },
+        { key: 'slit', label: 'slit-scan fx', soloSet: L => { const on = !L.slitAlways; L.slit = true; L.slitAlways = on; },
+          help: 'The 2D post effect: slit-scan, spectral stretch, fracture line, block glitch. Off = the clean 3D image. SOLO = permanent full-frame slit-scan of whatever layers are visible (the slit-scan needs an image to scan).' },
+        { key: 'slitAlways', label: 'slit-scan always', solo: false, help: 'Keeps the slit-scan running permanently over the whole frame instead of only during bursts — the image becomes pure slit-scan.' },
+      ],
+      source: [
+        { t: 'select', label: 'render mode', options: ['auto', ...MODE_NAMES], get: modeName, set: setModeName,
+          help: 'How the sculpture is drawn. sculpt = shaded surface + contour lines + points · scan = point cloud only · slice = dense thin contour slices · mass = solid shaded mass. auto = changes on every camera cut. Key M cycles.' },
+        { t: 'range', key: 'deform', label: 'deform', min: 0, max: .25, step: .005, dec: 3,
+          help: 'Amount of animated noise displacement pushed along the surface normals (0 = the raw model, untouched). Impacts add a short extra bump.' },
+        { t: 'range', key: 'ptDensity', label: 'points shown', min: 0, max: 1, step: .01, dec: 2,
+          help: 'Fraction of the source vertices drawn as scan points (0 = none, 1 = every vertex). Lower it for heavy scans.' },
+        { t: 'range', key: 'contours', label: 'contour lines', min: 0, max: 3, step: .05, dec: 2,
+          help: 'Density of the horizontal contour lines sliced through the sculpture (multiplier of the render mode default; 0 hides them).' },
+        { t: 'range', key: 'hullPts', label: 'envelope points', min: 12, max: 240, step: 4, dec: 0, on: () => S && S.rebuildHull(),
+          help: 'Number of points sampled around the surface to build the faceted convex-hull envelope (more = finer facets, more edges).' },
+      ],
+      algo: [
+        { t: 'sub', label: 'plexus  P / L' },
+        { t: 'range', key: 'pNum', label: 'pNum', min: 100, max: 3000, step: 50, dec: 0,
+          help: 'Number of particles orbiting around and through the sculpture.' },
+        { t: 'range', key: 'minDist', label: 'minDist', min: 0, max: .4, step: .005, dec: 3, on: () => clampDist('minDist'),
+          help: 'Two particles closer than this are NOT linked (keeps tiny clumps from turning white). Impacts shrink it briefly.' },
+        { t: 'range', key: 'maxDist', label: 'maxDist', min: .05, max: .9, step: .005, dec: 3, on: () => clampDist('maxDist'),
+          help: 'Two particles closer than this (and farther than minDist) are linked by a line. Larger = denser web. Impacts widen it briefly.' },
+        { t: 'range', key: 'lineCap', label: 'max lines', min: 0, max: 60000, step: 500, dec: 0,
+          help: 'Hard cap on the number of plexus lines drawn per frame (performance / readability).' },
+        { t: 'info', label: 'lNum', id: 'lNum', get: () => S ? S.lNum() : 0, help: 'Lines actually drawn this frame.' },
+        { t: 'sub', label: 'slit-scan 2D' },
+        { t: 'range', key: 'slitStretch', label: 'slit-scan stretch', min: 0, max: 1, step: .01, dec: 2,
+          help: 'During /seq bursts (or while holding S) the image is smeared horizontally from a vertical slit at the centre of the screen: the centre column is repeated and flows out to the edges over time. 0 = no smear, 1 = long streaks, fast flow.' },
+      ],
+    },
+    info: () => ({ name: keep.name, count: S ? S.count() : 0 }),
     init() { S = build(core, VP, keep, () => loading); },
     update(t, a) { if (S) S.update(t, a); },
     render(r, target) { if (S) S.render(r, target); },
@@ -50,15 +77,22 @@ export function createV1(core) {
     onSeq(e) { if (S) S.onSeq(e); },
     onDrone(e) { if (S) S.onDrone(e); },
     onSection(e) { if (S) S.onSection(e); },
-    onKey(k) { if (S) S.onKey(k); },
+    onKey(k) {
+      if (k === 'm') { const o = ['auto', ...MODE_NAMES]; setModeName(o[(o.indexOf(modeName()) + 1) % o.length]); core.syncUI(); }
+      else if (S) S.onKey(k);
+    },
     cut() { if (S) S.cut(); },
+    orient(axis, deg) { keep.q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], deg * Math.PI / 180)); if (S) S.applyOrient(); },
+    resetOrient() { keep.q.identity(); if (S) S.applyOrient(); },
+    reset() { keep.src = null; keep.name = 'procedural bust'; keep.q.identity(); if (S) S.resetBust(); core.note('/model  procedural bust'); },
     async onDrop(files) {   // parsing is GPU-free: it survives a switch, the mesh is applied on the next init()
       if (loading) return;
       loading = true;
       const t0 = performance.now();
       try {
         const r = await loadMeshFiles(files, { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) });
-        keep.src = r.src; keep.name = r.name; keep.rot = r.rot;
+        keep.src = r.src; keep.name = r.name;
+        keep.q.setFromAxisAngle(AXES.x, -r.rot * Math.PI / 2);   // Z-up scans / CAD stand upright
         if (S) S.rebuildModel();
         const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
         core.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? 'cloud' : fmtK(t) + 't'} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
@@ -69,6 +103,7 @@ export function createV1(core) {
         core.note('! load: ' + m); core.dropUI('busy', 'COULD NOT LOAD', m); setTimeout(() => core.dropUI(null), 2600);
       }
       loading = false;
+      core.syncUI();
     },
     dispose() { if (S) S.dispose(); S = null; },
   };
@@ -81,8 +116,12 @@ function build(core, VP, keep, isLoading) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, .05, 120);
   const subject = new THREE.Group(); subject.position.y = .19; scene.add(subject);
+  // orientation pivot at the model centre (local y -0.19): subject (spin) → orient (user rotation) → inner
+  const orient = new THREE.Group(); orient.position.y = -.19; subject.add(orient);
+  const inner = new THREE.Group(); inner.position.y = .19; orient.add(inner);
+  const addRnd = g => { if (!g.attributes.aRnd) { const a = new Float32Array(g.attributes.position.count); for (let i = 0; i < a.length; i++) a[i] = rand(); g.setAttribute('aRnd', new THREE.BufferAttribute(a, 1)); } };
 
-  const bust = buildBust();
+  const bust = buildBust(); addRnd(bust.g);
 
   const SU = {
     uTime: { value: 0 }, uNoiseAmp: { value: .075 }, uPulse: { value: 0 },
@@ -125,13 +164,14 @@ function build(core, VP, keep, isLoading) {
       }`,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   });
-  const sculpt = new THREE.Mesh(bust.g, sculptMat); subject.add(sculpt);
+  const sculpt = new THREE.Mesh(bust.g, sculptMat); inner.add(sculpt);
 
   const sculptPtsMat = new THREE.ShaderMaterial({
-    uniforms: { ...SU, uPts: { value: .25 }, uPx: { value: PR }, uPtSize: { value: 1 } },
+    uniforms: { ...SU, uPts: { value: .25 }, uPx: { value: PR }, uPtSize: { value: 1 }, uDensity: { value: 1 } },
     vertexShader: DISPLACE + /* glsl */`
-      uniform float uPts,uPx,uPtSize; varying float vA;
+      uniform float uPts,uPx,uPtSize,uDensity; attribute float aRnd; varying float vA;
       void main(){
+        if(aRnd>uDensity){ gl_Position=vec4(2.0,2.0,2.0,1.0); gl_PointSize=0.0; vA=0.0; return; }
         vec3 q=displaceP(position,normal)+normal*0.004;
         vec4 mv=modelViewMatrix*vec4(q,1.0);
         vec3 n=normalize(normalMatrix*normal);
@@ -143,7 +183,7 @@ function build(core, VP, keep, isLoading) {
     fragmentShader: `varying float vA; void main(){ gl_FragColor=vec4(vec3(vA),1.0); }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const sculptPts = new THREE.Points(bust.g, sculptPtsMat); subject.add(sculptPts);
+  const sculptPts = new THREE.Points(bust.g, sculptPtsMat); inner.add(sculptPts);
 
   const MODES = [
     { surf: 1.0, contour: 1.0, cfreq: 26, pts: .22 },   // sculpt
@@ -170,7 +210,7 @@ function build(core, VP, keep, isLoading) {
   }
 
   /* ── 3b. Polyhedral envelope (convex hull, red tension edges) ─────── */
-  const MAX_HV = 160, MAX_HE = 480, MAX_HF = 320, N_CABLE = 12;
+  const MAX_HV = 280, MAX_HE = 840, MAX_HF = 560, N_CABLE = 12;
   const RED = [1, .102, .102];
   const Hull = {
     verts: [], edges: [], faces: [], cables: [], flash: new Float32Array(MAX_HF), red: [], jit: new Float32Array(MAX_HV * 3),
@@ -193,11 +233,11 @@ function build(core, VP, keep, isLoading) {
     Hull.pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.5 * PR, sizeAttenuation: false }));
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', dyn(Hull.cabPos));
     Hull.cab = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: new THREE.Color(...RED) }));
-    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) { o.frustumCulled = false; subject.add(o); }
+    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) { o.frustumCulled = false; inner.add(o); }
   }
   Hull.build = function () {
     const pts = [], src = [];
-    const n = 62 + randi(0, 42);
+    const n = Math.max(8, Math.round(VP.hullPts * (.8 + rand() * .4)));
     while (pts.length < n) {
       const [s, nn] = sampleSurface();
       const off = .08 + rand() ** 1.5 * .22 + (rand() < .07 ? .32 : 0);
@@ -320,6 +360,7 @@ function build(core, VP, keep, isLoading) {
     }
   };
   PL.update = function (dt, t, minD, maxD, quant, qs, bright) {
+    const lineCap = Math.min(MAX_L, VP.lineCap);
     const N = VP.pNum, p = this.pos, dec = Math.exp(-dt / .32);
     for (let i = 0; i < N; i++) {
       const th = (this.th[i] += this.w[i] * dt), r = this.r[i];
@@ -362,7 +403,7 @@ function build(core, VP, keep, isLoading) {
               LP[o] = xi; LP[o + 1] = yi; LP[o + 2] = zi; LP[o + 3] = p[j * 3]; LP[o + 4] = p[j * 3 + 1]; LP[o + 5] = p[j * 3 + 2];
               if (ri || this.red[j]) { LC[o] = LC[o + 3] = a; LC[o + 1] = LC[o + 2] = LC[o + 4] = LC[o + 5] = a * .1; }
               else { LC[o] = LC[o + 1] = LC[o + 2] = LC[o + 3] = LC[o + 4] = LC[o + 5] = a * .62; }
-              if (++L >= MAX_L) break outer;
+              if (++L >= lineCap) break outer;
             } } } }
     }
     this.lNum = L;
@@ -390,10 +431,12 @@ function build(core, VP, keep, isLoading) {
     setMode(VP.mode >= 0 ? VP.mode : rand() < .5 ? modeIdx : randi(0, MODES.length - 1));
   }
   function updateCam(dt) {
-    const p = CAM.pre; CAM.th += CAM.spd * dt;
-    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    const p = CAM.pre; CAM.th += CAM.spd * dt * P.orbit;
+    const N = core.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;   // + mouse navigation
+    const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0); camera.lookAt(0, p.ty, 0); if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r); camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS[0].fov; camera.updateProjectionMatrix();
 
@@ -518,7 +561,7 @@ function build(core, VP, keep, isLoading) {
   /* ── model: procedural bust or a dropped file ────────────────────── */
   function applyModel(g, isPts) {
     const old = MODEL.g;
-    MODEL.g = g; MODEL.isPts = isPts;
+    MODEL.g = g; MODEL.isPts = isPts; addRnd(g);
     sculpt.geometry = g; sculptPts.geometry = g; sculpt.visible = !isPts;
     if (old !== bust.g && old !== g) old.dispose();
     MODEL.sampler = isPts ? null : new MeshSurfaceSampler(sculpt).build();
@@ -528,36 +571,17 @@ function build(core, VP, keep, isLoading) {
     if (P.strobe) core.strobe(1);
     labels();
   }
-  function labels() {
-    $('mName').textContent = keep.name; $('mName').title = keep.name;
-    $('mVerts').textContent = fmtK(MODEL.g.attributes.position.count);
-    $('modeBtn').textContent = VP.mode < 0 ? 'auto' : 'lock';
-    $('modeBtn').setAttribute('aria-pressed', VP.mode >= 0);
-  }
+  function labels() { core.syncUI(); }
   function rebuildModel() {
     if (!keep.src) return;
-    const { g, isPts } = prepareMeshGeometry(keep.src, keep.rot);
-    applyModel(g, isPts);
+    const { g, isPts } = prepareMeshGeometry(keep.src, 0);
+    applyModel(g, isPts); applyOrient();
   }
-  function rotateModel() {
-    if (!keep.src || isLoading()) { core.note('/model  rotate applies to a loaded file'); return; }
-    keep.rot = (keep.rot + 1) % 4; rebuildModel(); core.note(`/model  rotX ${keep.rot * 90}°`);
-  }
-  function resetBust() {
-    keep.src = null; keep.name = 'procedural bust';
-    if (MODEL.g !== bust.g) applyModel(bust.g, false); else labels();
-    core.note('/model  procedural bust');
-  }
-  function cycleMode() {
-    VP.mode = VP.mode >= MODES.length - 1 ? -1 : VP.mode + 1;
-    setMode(VP.mode < 0 ? modeIdx : VP.mode);
-    labels();
-  }
-  function onKey(k) {
-    if (k === 'c') camCut(true);
-    else if (k === 'm') cycleMode();
-    else if (k === 'o') rotateModel();
-  }
+  function applyOrient() { orient.quaternion.copy(keep.q); Hull.hit(.6); }
+  function resetBust() { if (MODEL.g !== bust.g) applyModel(bust.g, false); applyOrient(); }
+  function refreshMode() { setMode(VP.mode < 0 ? modeIdx : VP.mode); }
+  function rebuildHull() { Hull.build(); Hull.hit(.5); }
+  function onKey(k) { if (k === 'c') camCut(true); }
 
   /* ── per frame ───────────────────────────────────────────────────── */
   function update(t, a) {
@@ -569,12 +593,23 @@ function build(core, VP, keep, isLoading) {
     }
     const e = s => Math.exp(-dt / s);
     fx.pulse *= e(.2); fx.seqEnv *= e(.12); fx.streamEnv *= e(.09); fx.distBoost *= e(.16); fx.quant *= e(.14); fx.slice *= e(.1);
-    const slitT = (time < fx.slitUntil || core.keys.S) ? 1 : 0;
+    const slitT = VP.layers.slit && (time < fx.slitUntil || core.keys.S || VP.layers.slitAlways) ? 1 : 0;
+    if (!VP.layers.slit) fx.streamEnv = 0;
     fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(.09);
 
     // sculpture
     SU.uTime.value = time; SU.uPulse.value = fx.pulse; SU.uSliceAmt.value = fx.slice; SU.uNoiseAmp.value = VP.deform * (1 + fx.pulse * .4);
-    subject.rotation.y += dt * .06;
+    subject.rotation.y += dt * .06 * P.spin;
+    sculptMat.uniforms.uCFreq.value = MODES[modeIdx].cfreq * VP.contours;
+    sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
+    sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
+    const Ly = VP.layers;   // isolate elements
+    sculpt.visible = Ly.mesh && !MODEL.isPts;
+    const basePts = MODEL.isPts ? Math.max(.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
+    sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, .8);   // points alone: make them readable
+    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0;
+    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
+    PL.points.visible = PL.lines.visible = Ly.plexus;
     const sc = 1 + .025 * fx.pulse; Hull.lines.scale.setScalar(sc); Hull.fill.scale.setScalar(sc); Hull.pts.scale.setScalar(sc);
 
     // plexus
@@ -587,7 +622,7 @@ function build(core, VP, keep, isLoading) {
   function render(renderer, target) {
     renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
 
-    const held = core.keys.S, slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    const held = VP.layers.slit && (core.keys.S || VP.layers.slitAlways), slitOn = fx.slitEnv, W = post.u.uRes.value.x;
     slit.u.tScene.value = rtScene.texture; slit.u.tPrev.value = rtA.texture;
     slit.u.uSpeed.value = (.003 + .012 * VP.slitStretch) * dt * 60;
     slit.u.uSlitW.value = Math.max(slit.u.uSpeed.value * 1.05, 1.5 / W);
@@ -603,8 +638,8 @@ function build(core, VP, keep, isLoading) {
     U.uBandDensity.value = streamOnly ? .14 : held ? .85 : fx.bandDensity;
     U.uPan.value = held ? 0 : fx.pan; U.uBandSeed.value = fx.bandSeed; U.uBlockSeed.value = fx.blockSeed;
     U.uFracture.value = Math.max(slitOn, fx.streamEnv * .6);
-    U.uGlitch.value = P.glitch * Math.max(fx.seqEnv * .9, fx.pulse * .2);
-    U.uRGB.value = P.glitch * fx.seqEnv * .0035;
+    U.uGlitch.value = VP.layers.slit ? P.glitch * Math.max(fx.seqEnv * .9, fx.pulse * .2) : 0;
+    U.uRGB.value = VP.layers.slit ? P.glitch * fx.seqEnv * .0035 : 0;
     renderer.setRenderTarget(target); renderer.render(post.s, quadCam);
   }
   function dispose() {
@@ -616,10 +651,11 @@ function build(core, VP, keep, isLoading) {
 
   // initial state: lock the render mode if the user locked it, re-apply a model loaded earlier
   setMode(VP.mode >= 0 ? VP.mode : 0);
-  if (keep.src) rebuildModel(); else labels();
+  if (keep.src) rebuildModel(); else applyOrient();
 
   return {
-    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, rebuildModel, rotateModel, resetBust, cycleMode,
+    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, rebuildModel, resetBust, refreshMode, rebuildHull, applyOrient,
+    count: () => MODEL.g.attributes.position.count,
     cut: () => camCut(true), lNum: () => PL.lNum, dispose,
   };
 }

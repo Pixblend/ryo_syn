@@ -31,92 +31,110 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #cap{position:fixed;left:12px;bottom:10px;color:#5d5d5d;font-size:10px;z-index:5;pointer-events:none}
 #cap span{color:#8c8c8c}
 </style>
-<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 switch between v1 :: syn_mesh and v2 :: ryo_3dgs · drop a 3D file anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
+<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 switch between v1 :: syn_mesh and v2 :: ryo_3dgs · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
 <div id="cap"><span>ryo_syn <i id="build" style="font-style:normal"></i></span> — <span id="capVer"></span> — audiovisual study after Ryoichi Kurokawa · three.js r170 / web audio</div>
 
 <style>
-#params{position:fixed;top:12px;right:12px;width:292px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;background:rgba(24,24,27,.76);border:1px solid rgba(255,255,255,.13);box-shadow:0 0 0 1px rgba(0,0,0,.6);user-select:none;z-index:10;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);scrollbar-width:thin;scrollbar-color:#444 transparent}
+#params{position:fixed;top:12px;right:12px;width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;background:rgba(24,24,27,.78);border:1px solid rgba(255,255,255,.13);box-shadow:0 0 0 1px rgba(0,0,0,.6);user-select:none;z-index:10;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);scrollbar-width:thin;scrollbar-color:#444 transparent}
 #params.hidden{display:none}
-.tb-title{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:linear-gradient(#3b3b40,#26262a);color:#fff;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.1)}
+.tb-title{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:linear-gradient(#3b3b40,#26262a);color:#fff;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.1)}
 .tb-title span:last-child{color:#999}
 #params.folded .tb-body{display:none}
-.tb-body{padding:0 0 6px}
-.hdr{position:sticky;top:23px;z-index:1;background:rgba(20,20,23,.97);border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:3px}
+.hdr{position:sticky;top:23px;z-index:2;background:rgba(20,20,23,.97);border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:3px}
 #start{display:block;width:calc(100% - 16px);margin:8px 8px 6px;padding:8px 0;font:inherit;font-size:11px;letter-spacing:.08em;color:#fff;background:#0c0c0d;border:1px solid var(--red);cursor:pointer}
 #start:hover{background:#1a0a0a}
 #start.on{border-color:#4a4a4a;color:#bdbdbd}
 #start.on::before{content:"\25A0  ";color:var(--red)}
 #vsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:0 8px 6px}
-#vsel button{padding:6px 2px;font:inherit;font-size:10.5px;color:#a8a8a8;background:#101012;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#vsel button:hover{border-color:#aaa;color:#fff}
-#vsel button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
-#start:focus-visible,.tog:focus-visible,#vsel button:focus-visible,#params input:focus-visible,.btns button:focus-visible,.dropzone:focus-visible{outline:1px solid #fff;outline-offset:1px}
-.row{display:grid;grid-template-columns:124px minmax(0,1fr) 46px;align-items:center;gap:6px;padding:1px 8px;min-height:21px}
-.row:hover{background:rgba(255,255,255,.035)}
-.row label{color:#c2c2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vsel button,.seg button{padding:6px 2px;font:inherit;font-size:10.5px;color:#a8a8a8;background:#101012;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vsel button:hover,.seg button:hover{border-color:#aaa;color:#fff}
+#vsel button[aria-pressed=true],.seg button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
+.sec{display:flex;justify-content:space-between;padding:7px 8px 4px;margin-top:2px;color:#d0d4da;letter-spacing:.06em;border-top:1px solid rgba(255,255,255,.1);cursor:pointer;background:rgba(255,255,255,.03)}
+.sec::after{content:"–";color:#777}
+.box.closed .sec::after{content:"+"}
+.box.closed .body{display:none}
+.box.ver .sec{box-shadow:inset 2px 0 0 var(--red)}
+.body{padding:2px 0 5px}
+.sub{padding:6px 8px 1px;color:#7c8794;font-size:10px}
+.row{display:grid;grid-template-columns:118px minmax(0,1fr) 48px;align-items:center;gap:6px;padding:1px 8px;min-height:21px}
+.row:hover,.block:hover{background:rgba(255,255,255,.04)}
+.row label,.block label{color:#c2c2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.block{padding:2px 8px 3px}
+.block label{display:block;margin-bottom:3px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px}
+.seg button{padding:4px 1px;font-size:10px}
 .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad{padding:2px 8px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
+.mrow .tog{width:62px}
+.mhead span{color:#7c8794;font-size:9.5px;text-align:center}
+.mrow label{color:#c2c2c2}
+.note{padding:2px 8px 4px;color:#777;font-size:10px;line-height:1.4}
+.lrow{grid-template-columns:118px minmax(0,1fr) 48px}
+.solo{justify-self:end;width:46px;padding:2px 0;font:inherit;font-size:9.5px;color:#888;background:#111;border:1px solid #3a3a3a;cursor:pointer}
+.solo:hover{color:#fff;border-color:var(--red)}
+#c{touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
 .clip{color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sep{padding:7px 8px 2px;color:#7c8794;border-top:1px solid rgba(255,255,255,.06);margin-top:4px}
-#vparams .sep:first-child{border-top:1px solid rgba(255,26,26,.35)}
 #params input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:ew-resize}
 #params input[type=range]::-webkit-slider-runnable-track{height:2px;background:#5a5a5f}
 #params input[type=range]::-moz-range-track{height:2px;background:#5a5a5f}
 #params input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:7px;height:12px;margin-top:-5px;background:#e9e9e9;border:0;border-radius:0}
 #params input[type=range]::-moz-range-thumb{width:7px;height:12px;background:#e9e9e9;border:0;border-radius:0}
-.tog{justify-self:end;width:46px;padding:2px 0;font:inherit;font-size:10px;color:#9a9a9a;background:#111;border:1px solid #444;cursor:pointer}
+.txt{grid-column:2 / 4;width:100%;padding:3px 5px;font:inherit;font-size:11px;color:#ddd;background:#0c0c0d;border:1px solid #444;outline:0}
+.txt:focus{border-color:#bbb}
+.tog{justify-self:end;width:48px;padding:2px 0;font:inherit;font-size:10px;color:#9a9a9a;background:#111;border:1px solid #444;cursor:pointer}
 .tog[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec}
-#invCh[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:4px 8px 2px}
-.btns button{padding:4px 0;font:inherit;font-size:10px;color:#cfcfcf;background:#111;border:1px solid #444;cursor:pointer}
+.tog.red[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;padding:3px 8px}
+.btns button{padding:4px 0;font:inherit;font-size:10px;color:#cfcfcf;background:#111;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden}
 .btns button:hover{border-color:#bbb;color:#fff}
-.dropzone{margin:4px 8px 2px;padding:9px 6px;text-align:center;color:#9a9a9a;border:1px dashed #666;cursor:pointer;font-size:10px}
-.dropzone:hover{border-color:#ddd;color:#fff}
+.dropzone{margin:4px 8px;padding:9px 6px;text-align:center;color:#8d8d8d;border:1px dashed #666;cursor:pointer;font-size:10px}
+.dropzone b{display:block;color:#e8e8e8;font-weight:400;letter-spacing:.06em;margin-bottom:2px}
+.dropzone:hover,.dropzone.hot{border-color:#ddd;color:#fff;background:rgba(255,255,255,.04)}
+.list .li{display:grid;grid-template-columns:minmax(0,1fr) 22px;gap:4px;align-items:center;padding:1px 8px}
+.list .li button{font:inherit;color:#aaa;background:#111;border:1px solid #444;cursor:pointer;padding:0}
+.list .li button:hover{color:#fff;border-color:var(--red)}
+#start:focus-visible,.tog:focus-visible,#vsel button:focus-visible,.seg button:focus-visible,#params input:focus-visible,.btns button:focus-visible,.dropzone:focus-visible{outline:1px solid #fff;outline-offset:1px}
 .ledw{display:flex;align-items:center;gap:7px;color:#777;white-space:nowrap;overflow:hidden}
-#led{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:#2a1f24}
+.led{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:#2a1f24}
 #log{margin:2px 8px 0;padding:4px 6px;height:76px;overflow:hidden;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.06);color:#9b9b9b;font:10px/1.4 var(--mono);white-space:pre}
-#srcUrl{width:100%;padding:3px 5px;font:inherit;font-size:16px;transform:scale(.69);transform-origin:left center;width:145%;color:#ddd;background:#0c0c0d;border:1px solid #444;outline:0}
-#srcUrl:focus{border-color:#bbb}
-.keys{padding:6px 8px 0;color:#6f6f6f;font-size:10px;line-height:1.5}
+#help{position:sticky;bottom:0;z-index:2;min-height:44px;padding:6px 8px;color:#cfcfcf;background:rgba(14,14,16,.97);border-top:1px solid rgba(255,26,26,.45);font-size:10.5px;line-height:1.45}
+.keys{padding:6px 8px 4px;color:#6f6f6f;font-size:10px;line-height:1.5}
 .keys b{color:#bdbdbd;font-weight:400}
 #drop{position:fixed;inset:14px;display:none;align-items:center;justify-content:center;text-align:center;border:1px dashed rgba(255,255,255,.55);background:rgba(0,0,0,.6);color:#9a9a9a;z-index:20;pointer-events:none;font:11px/1.6 var(--mono)}
 #drop.on{display:flex}
 #drop b{display:block;color:#fff;font-weight:400;font-size:13px;letter-spacing:.08em;margin-bottom:8px}
 #drop.busy{border-color:var(--red)}
-@media (max-width:600px){#params{width:250px;top:8px;right:8px}.row{grid-template-columns:96px minmax(0,1fr) 42px}#cap{display:none}#hint{bottom:5vh;white-space:normal;width:86vw}}
+@media (max-width:600px){#params{width:260px;top:8px;right:8px}.row{grid-template-columns:96px minmax(0,1fr) 42px}#cap{display:none}#hint{bottom:5vh;white-space:normal;width:86vw}}
 </style>
 <div id="params">
   <div class="tb-title" id="tbTitle"><span>ryo_syn :: params</span><span id="tbFold">[–]</span></div>
   <div class="tb-body">
     <div class="hdr">
-      <button id="start" type="button">INITIALIZE ENGINE</button>
+      <button id="start" type="button" data-help="Starts the generative audio engine (browsers need a click before any sound). The visuals run without it; with it, every sound drives them." title="Starts the generative audio engine">INITIALIZE ENGINE</button>
       <div id="vsel" role="group" aria-label="Visual version"></div>
-      <div class="row"><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led"></i><span id="lastAddr">—</span></span><span class="val" id="oscCount">0</span></div>
-      <div class="row"><label>FPS</label><span></span><span class="val" id="fps">--</span></div>
-      <div class="row"><label>section</label><span id="secName" class="clip">—</span><span class="val" id="barNum">0</span></div>
+      <div class="row" data-help="OSC / AUDIO SYNC flashes on each sequencer event, in sync with the sound you hear. FPS = rendered frames per second."><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led" class="led"></i><span id="lastAddr">—</span></span><span class="val"><button id="trigBtn" type="button" class="tog" data-help="Fire a /trig impact now (key Space): sound + visual reaction." title="Fire a /trig impact now (key Space)">/trig</button></span></div>
+      <div class="row" data-help="Rendered frames per second · number of OSC messages received from the sequencer."><label>FPS</label><span class="dim">msgs <span id="oscCount">0</span></span><span class="val" id="fps">--</span></div>
     </div>
-
-    <div class="sep">global</div>
-    <div class="row"><label for="bpm">bpm</label><input id="bpm" type="range" min="130" max="150" step="1"><span class="val" data-for="bpm"></span></div>
-    <div class="row"><label for="master">master</label><input id="master" type="range" min="0" max="1" step="0.01"><span class="val" data-for="master"></span></div>
-    <div class="row"><label for="glitch">glitchIntensity</label><input id="glitch" type="range" min="0" max="1" step="0.01"><span class="val" data-for="glitch"></span></div>
-    <div class="row"><label>Monochrome</label><span class="dim">keeps the red</span><button class="tog" id="mono" type="button" aria-pressed="false">OFF</button></div>
-    <div class="row"><label>invCh</label><span class="dim">black / white</span><button class="tog" id="invCh" type="button" aria-pressed="false">OFF</button></div>
-    <div class="row"><label>strobe</label><span class="dim">1–3 frame flash</span><button class="tog" id="strobe" type="button" aria-pressed="true">ON</button></div>
-    <div class="row"><label>Cam Cut Auto</label><span class="dim">hard cuts</span><button class="tog" id="camCut" type="button" aria-pressed="true">ON</button></div>
-
-    <div class="row"><label for="srcUrl">load URL</label><input id="srcUrl" type="text" spellcheck="false" placeholder="github …/scan.glb ⏎" style="grid-column:2 / 4"></div>
-
-    <div id="vparams"></div>
-
-    <div class="sep">osc log</div>
-    <pre id="log"></pre>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert<br><b>1</b> / <b>2</b> switch version · <b>C</b> camera cut · <b>H</b> hide panel<br><span id="vKeys"></span> · drop a 3D file anywhere</div>
+    <div class="box"><div class="sec">AUDIO</div><div class="body" id="secAudio"></div></div>
+    <div class="box"><div class="sec">FX — REVERB / DELAY</div><div class="body" id="secFx"></div></div>
+    <div class="box"><div class="sec">STRUCTURE</div><div class="body" id="secStruct"></div></div>
+    <div class="box ver"><div class="sec" id="hLayers">LAYERS</div><div class="body" id="secLayers"></div></div>
+    <div class="box ver"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
+    <div class="box ver"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
+    <div class="box ver"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
+    <div class="box"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
+    <div class="box"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
+    <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div id="help">Hover any parameter to see what it does. Sections with a red edge belong to the selected version.</div>
   </div>
 </div>
 <input type="file" id="fileIn" multiple hidden>
 
-<div id="drop"><div><b id="dropMsg">DROP A 3D FILE</b><span id="dropSub">v1 :: syn_mesh — .glb · .gltf (+.bin) · .obj · .ply · .stl<br>v2 :: ryo_3dgs — .splat · .ply (3D gaussian splats)</span></div></div>
+<div id="drop"><div><b id="dropMsg">DROP A FILE</b><span id="dropSub">3D → v1 :: syn_mesh (.glb · .gltf · .obj · .ply · .stl) or v2 :: ryo_3dgs (.splat · .ply)<br>audio (.wav · .mp3 · .ogg · .flac · .m4a) → samples, first 3 s</span></div></div>
 
 <!-- standalone build of src/ — regenerate with: npm run build -->
 <script type="module">
@@ -276,6 +294,7 @@ var AudioEngine = class {
     this.sectionName = null;
     this.sectionBars = 0;
     this.nextAccent = false;
+    this.samples = [];
     this.streamF = 4200;
     this.streamPan = 1;
     this.ratchBusy = 0;
@@ -285,19 +304,163 @@ var AudioEngine = class {
     this.waveR = new Uint8Array(1024);
   }
   stepDur() {
-    return 60 / this.P.bpm / 4;
+    return 60 / Math.max(1, this.P.bpm) / 4;
   }
-  async start() {
+  ensure() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC({ latencyHint: "interactive" });
       this.build();
     }
+    return this.ctx;
+  }
+  lockedSection() {
+    const s = this.P.section;
+    return s && s !== "auto" && SECTIONS[s] ? s : null;
+  }
+  lockSection() {
+    this.sectionBars = 0;
+  }
+  // the chosen section starts on the next bar
+  /* ── dropped samples: decoded, trimmed to 3 s, peak-normalised, used as glitch grains and hits ── */
+  async addSample(file) {
+    const c = this.ensure();
+    if (this.samples.length >= 4) throw new Error("4 samples max \u2014 remove one first");
+    const src = await c.decodeAudioData(await file.arrayBuffer());
+    const len = Math.min(src.length, Math.floor(3 * src.sampleRate));
+    const buf = c.createBuffer(1, len, src.sampleRate), d = buf.getChannelData(0);
+    for (let ch = 0; ch < src.numberOfChannels; ch++) {
+      const s = src.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] += s[i] / src.numberOfChannels;
+    }
+    let pk = 0;
+    for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(d[i]));
+    if (pk > 0) for (let i = 0; i < len; i++) d[i] /= pk;
+    const item = { name: file.name, buf, dur: len / src.sampleRate, trimmed: src.duration > 3.05 };
+    this.samples.push(item);
+    return item;
+  }
+  removeSample(i) {
+    this.samples.splice(i, 1);
+  }
+  vSample(t, vel, buf, offset, dur, pan, rate = 1) {
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner();
+    s.buffer = buf;
+    s.playbackRate.value = rate;
+    p.pan.value = pan;
+    const off = Math.max(0, Math.min(buf.duration - 0.01, offset));
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vel, t + 1e-3);
+    g.gain.setValueAtTime(vel, t + Math.max(15e-4, dur - 3e-3));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    s.connect(g);
+    g.connect(p);
+    p.connect(this.tr.smp);
+    s.start(t, off, dur * rate + 0.01);
+    s.stop(t + dur + 0.02);
+  }
+  // sample mix = crossfade synth ↔ samples: 0 = pure synthesis, 1 = only samples (silence if none loaded)
+  sampleOn() {
+    return rand() < this.P.sampleMix;
+  }
+  setMix() {
+    if (!this.ctx || !this.in) return;
+    const m = this.P.sampleMix, t = this.ctx.currentTime, syn = Math.min(1, 2 * (1 - m)), smp = Math.min(1, 2 * m), dry = this.P.dry;
+    const set = (n, v) => n.gain.setTargetAtTime(v, t, 0.03);
+    set(this.in, syn * dry);
+    set(this.droneMix, syn * dry);
+    set(this.smpIn, smp * dry);
+    for (const k of ["rev", "del"]) {
+      set(this.fx[k].pre.synth, syn);
+      set(this.fx[k].pre.smp, smp);
+    }
+  }
+  /* ── reverb + delay: per-track on/off sends (matrix), wet returns, dry level ─────────────── */
+  setFX() {
+    if (!this.ctx || !this.fx) return;
+    const P2 = this.P, t = this.ctx.currentTime, F = this.fx;
+    for (const tr in this.sends) for (const k of ["rev", "del"]) this.sends[tr][k].gain.setTargetAtTime(P2.fx[tr] && P2.fx[tr][k] ? 1 : 0, t, 0.02);
+    F.rev.ret.gain.setTargetAtTime(P2.revWet * 1.4, t, 0.03);
+    F.del.ret.gain.setTargetAtTime(P2.delWet, t, 0.03);
+    const dt = Math.max(0.01, P2.delTime / 1e3);
+    F.del.l.delayTime.setTargetAtTime(dt, t, 0.05);
+    F.del.r.delayTime.setTargetAtTime(dt, t, 0.05);
+    F.del.fbL.gain.setTargetAtTime(P2.delFb, t, 0.03);
+    F.del.fbR.gain.setTargetAtTime(P2.delFb, t, 0.03);
+    if (Math.abs(F.rev.size - P2.revSize) > 0.05) {
+      F.rev.size = P2.revSize;
+      F.rev.conv.buffer = this.ir(P2.revSize);
+    }
+    this.setMix();
+  }
+  ir(sec) {
+    const c = this.ctx, n = Math.floor(sec * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < n; i++) {
+        const x = i / n, k = 0.25 + 0.7 * x;
+        lp = lp * k + (rand() * 2 - 1) * (1 - k);
+        d[i] = lp * Math.exp(-6.9 * x) * (1 + x);
+      }
+    }
+    return b;
+  }
+  buildFX() {
+    const c = this.ctx, mk = () => c.createGain();
+    const rev = { pre: { synth: mk(), smp: mk() }, ret: mk(), conv: c.createConvolver(), size: this.P.revSize };
+    rev.conv.buffer = this.ir(rev.size);
+    rev.pre.synth.connect(rev.conv);
+    rev.pre.smp.connect(rev.conv);
+    rev.conv.connect(rev.ret);
+    rev.ret.connect(this.master);
+    const del = { pre: { synth: mk(), smp: mk() }, ret: mk(), l: c.createDelay(2), r: c.createDelay(2), fbL: mk(), fbR: mk(), lp: c.createBiquadFilter(), m: c.createChannelMerger(2) };
+    del.lp.type = "lowpass";
+    del.lp.frequency.value = 4200;
+    for (const g of [del.pre.synth, del.pre.smp]) g.connect(del.lp);
+    del.lp.connect(del.l);
+    del.l.connect(del.fbL);
+    del.fbL.connect(del.r);
+    del.r.connect(del.fbR);
+    del.fbR.connect(del.l);
+    del.l.connect(del.m, 0, 0);
+    del.r.connect(del.m, 0, 1);
+    del.m.connect(del.ret);
+    del.ret.connect(this.master);
+    this.fx = { rev, del };
+    this.sends = {};
+  }
+  track(name, dest, group) {
+    const c = this.ctx, g = c.createGain();
+    g.connect(dest);
+    if (this.sends[name]) for (const k in this.sends[name]) this.sends[name][k].disconnect();
+    this.sends[name] = {};
+    for (const k of ["rev", "del"]) {
+      const sd = c.createGain();
+      sd.gain.value = this.P.fx[name] && this.P.fx[name][k] ? 1 : 0;
+      g.connect(sd);
+      sd.connect(this.fx[k].pre[group]);
+      this.sends[name][k] = sd;
+    }
+    return g;
+  }
+  async start() {
+    this.ensure();
     await this.ctx.resume();
     const c = this.ctx;
     if (this.in) this.in.disconnect();
+    if (this.smpIn) this.smpIn.disconnect();
     this.in = c.createGain();
     this.in.connect(this.master);
+    this.smpIn = c.createGain();
+    this.smpIn.connect(this.master);
+    for (const n of ["sub", "click", "noise"]) {
+      if (this.tr[n]) this.tr[n].disconnect();
+      this.tr[n] = this.track(n, this.in, "synth");
+    }
+    if (this.tr.smp) this.tr.smp.disconnect();
+    this.tr.smp = this.track("smp", this.smpIn, "smp");
+    this.setFX();
     this.master.gain.cancelScheduledValues(c.currentTime);
     this.master.gain.setValueAtTime(0, c.currentTime);
     this.master.gain.linearRampToValueAtTime(this.P.master, c.currentTime + 0.05);
@@ -309,7 +472,7 @@ var AudioEngine = class {
     this.step = 0;
     this.ratchBusy = 0;
     this.nextStepTime = c.currentTime + 0.12;
-    this.enterSection(this.sectionName ? pick(["pulse", "fracture"]) : "pulse");
+    this.enterSection(this.lockedSection() || (this.sectionName ? pick(["pulse", "fracture"]) : "pulse"));
     this.genBar();
     this.startTimer();
   }
@@ -388,12 +551,18 @@ var AudioEngine = class {
         v *= 0.55;
       }
     });
+    this.buildFX();
+    this.tr = {};
     this.duck = c.createGain();
     this.tension = c.createGain();
+    this.droneMix = c.createGain();
     this.duck.connect(this.tension);
-    this.tension.connect(this.master);
-    this.dA = new FMVoice(c, this.duck, { f: 1318.5, ratio: Math.SQRT2, index: 2.2, ftype: "highpass", ffreq: 700 });
-    this.dB = new FMVoice(c, this.duck, { f: 55, ratio: 3.17, index: 1.2, ftype: "lowpass", ffreq: 1900, q: 2 });
+    this.tension.connect(this.droneMix);
+    this.droneMix.connect(this.master);
+    this.tr.fm = this.track("fm", this.duck, "synth");
+    this.tr.air = this.track("air", this.duck, "synth");
+    this.dA = new FMVoice(c, this.tr.fm, { f: 1318.5, ratio: Math.SQRT2, index: 2.2, ftype: "highpass", ffreq: 700 });
+    this.dB = new FMVoice(c, this.tr.fm, { f: 55, ratio: 3.17, index: 1.2, ftype: "lowpass", ffreq: 1900, q: 2 });
     const air = c.createBufferSource();
     air.buffer = this.white;
     air.loop = true;
@@ -407,7 +576,7 @@ var AudioEngine = class {
       air.connect(bp);
       bp.connect(this.air);
     }
-    this.air.connect(this.duck);
+    this.air.connect(this.tr.air);
     air.start();
   }
   /* ── voices ─────────────────────────────────────────────────────── */
@@ -420,7 +589,7 @@ var AudioEngine = class {
     g.gain.exponentialRampToValueAtTime(8e-4, t + dur);
     g.gain.linearRampToValueAtTime(0, t + dur + 6e-3);
     o.connect(g);
-    g.connect(this.in);
+    g.connect(this.tr.sub);
     o.start(t);
     o.stop(t + dur + 0.02);
     this.vNoise(t, vel * 0.16, 5200, 0.8, 25e-4, 0, "highpass", this.white);
@@ -441,7 +610,7 @@ var AudioEngine = class {
     s.connect(fl);
     fl.connect(g);
     g.connect(p);
-    p.connect(this.in);
+    p.connect(buf === this.white ? this.tr.click : this.tr.noise);
     s.start(t, rand() * (buf.duration - 0.2));
     s.stop(t + dur + 0.01);
   }
@@ -457,13 +626,17 @@ var AudioEngine = class {
     g.gain.linearRampToValueAtTime(0, t + dur);
     o.connect(g);
     g.connect(p);
-    p.connect(this.in);
+    p.connect(this.tr.click);
     o.start(t);
     o.stop(t + dur + 0.01);
   }
   impact(t) {
     const f = this.root < 50 ? this.root : 41.2;
     this.vSub(t, 1, f, 0.95);
+    if (this.samples.length && this.sampleOn()) {
+      const sm = this.samples[rand() * this.samples.length | 0];
+      this.vSample(t, 0.8, sm.buf, 0, Math.min(0.6, sm.dur), 0);
+    }
     this.vNoise(t, 0.5, 1700, 0.7, 0.07, 0, "highpass", this.white);
     this.vNoise(t, 0.34, 8e3, 0.7, 0.014, -1, "highpass", this.sh, 1.7);
     this.vNoise(t, 0.34, 8e3, 0.7, 0.014, 1, "highpass", this.sh, 1.25);
@@ -494,7 +667,9 @@ var AudioEngine = class {
     Bus.push(t, "section", { name, bars: this.sectionBars });
   }
   genBar() {
-    if (this.sectionBars <= 0) this.enterSection(wpick(TRANS[this.sectionName]));
+    const lock = this.lockedSection();
+    if (lock && lock !== this.sectionName) this.sectionBars = 0;
+    if (this.sectionBars <= 0) this.enterSection(lock || wpick(TRANS[this.sectionName]));
     this.sectionBars--;
     this.bar++;
     const S = this.sec, st = Array.from({ length: 16 }, () => ({}));
@@ -533,7 +708,7 @@ var AudioEngine = class {
     this.pat = st;
   }
   mkRatchet() {
-    const voice = pick(["click", "click", "sh", "bleep", "pop"]);
+    const voice = this.sampleOn() ? "sample" : pick(["click", "click", "sh", "bleep", "pop"]);
     const f0 = voice === "pop" ? 180 + rand() * 700 : voice === "bleep" ? 4500 + rand() * 8500 : 1400 + rand() * 9e3;
     return {
       n: pick([3, 4, 4, 5, 6, 7, 8, 8, 12, 16]),
@@ -543,7 +718,10 @@ var AudioEngine = class {
       panMode: pick(["L", "R", "alt", "alt", "C", "sweep"]),
       f0,
       fEnd: f0 * Math.pow(2, (rand() * 2 - 1) * 1.6),
-      velShape: pick(["flat", "cresc", "decr"])
+      velShape: pick(["flat", "cresc", "decr"]),
+      smp: this.samples.length ? rand() * this.samples.length | 0 : 0,
+      off: rand(),
+      stutter: rand() < 0.5
     };
   }
   playRatchet(t, r, sd) {
@@ -587,6 +765,14 @@ var AudioEngine = class {
       } else if (r.voice === "bleep") {
         dur = 4e-3 + rand() * 6e-3;
         this.vTone(tk, vel * 0.16, Math.min(f, 15e3), Math.min(f, 15e3), dur, pan);
+      } else if (r.voice === "sample") {
+        const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + 0.03) - tk;
+        dur = Math.min(0.09, Math.max(8e-3, g0 * 0.9));
+        if (sm) this.vSample(tk, vel * 0.9, sm.buf, r.off * (sm.dur - 0.1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - 0.5) * (r.fEnd > r.f0 ? 1 : -1)));
+      } else if (false) {
+        const sm = this.samples[r.smp], g0 = (k < n - 1 ? times[k + 1] : tk + 0.03) - tk;
+        dur = Math.min(0.09, Math.max(8e-3, g0 * 0.9));
+        this.vSample(tk, vel * 0.9, sm.buf, r.off * (sm.dur - 0.1) + (r.stutter ? 0 : k * dur), dur, pan, Math.pow(2, (fr - 0.5) * (r.fEnd > r.f0 ? 1 : -1)));
       } else {
         dur = 8e-3 + rand() * 6e-3;
         this.vTone(tk, vel * 0.55, f, f * 0.45, dur, pan);
@@ -607,7 +793,10 @@ var AudioEngine = class {
     if (s.click && t >= this.ratchBusy) {
       const pan = pal.pan === "L" ? -1 : pal.pan === "R" ? 1 : pal.pan === "C" ? 0 : pal.pan === "alt" ? i % 2 ? 1 : -1 : pick([-1, 1, 0]);
       const f = pal.f * Math.pow(2, (rand() - 0.5) * 0.5), dur = 2e-3 + rand() * 0.011;
-      if (pal.pop) this.vTone(t, s.click.vel * 0.6, 220 + rand() * 600, 120, 7e-3, pan);
+      if (this.sampleOn()) {
+        const sm = this.samples[rand() * this.samples.length | 0], d = 0.03 + rand() * 0.12;
+        if (sm) this.vSample(t, s.click.vel, sm.buf, rand() * (sm.dur - d), d, pan);
+      } else if (pal.pop) this.vTone(t, s.click.vel * 0.6, 220 + rand() * 600, 120, 7e-3, pan);
       else this.vNoise(t, s.click.vel, f, pal.q, dur, pan, pal.type, this[pal.buf]);
       Bus.push(t, "trig", { intensity: 0.16 + s.click.vel * 0.3, freq: f, dur, pan, accent: false, src: "click" });
     }
@@ -636,6 +825,10 @@ var AudioEngine = class {
     const c = this.ctx, nowP = performance.now();
     if (this.lastTick) this.ahead = Math.max(0.12, this.ahead * 0.995, Math.min(0.45, (nowP - this.lastTick) / 1e3 * 1.6 + 0.04));
     this.lastTick = nowP;
+    if (this.P.bpm < 1) {
+      this.nextStepTime = c.currentTime + 0.05;
+      return;
+    }
     const ahead = c.currentTime + this.ahead;
     if (this.nextStepTime < c.currentTime - 0.5) this.nextStepTime = c.currentTime + 0.02;
     while (this.nextStepTime < ahead) {
@@ -1116,14 +1309,32 @@ async function loadMeshFiles(files, log) {
 
 // src/versions/v1_syn_mesh.js
 var MODE_NAMES = ["sculpt", "scan", "slice", "mass"];
+var AXES = { x: new THREE3.Vector3(1, 0, 0), y: new THREE3.Vector3(0, 1, 0), z: new THREE3.Vector3(0, 0, 1) };
 function createV1(core2) {
-  const VP = { pNum: 1500, minDist: 0.06, maxDist: 0.38, slitStretch: 0.72, deform: 0.075, mode: -1 };
-  const keep = { src: null, rot: 0, name: "procedural bust" };
+  const VP = {
+    pNum: 1500,
+    minDist: 0.06,
+    maxDist: 0.38,
+    lineCap: 6e4,
+    slitStretch: 0.72,
+    deform: 0.075,
+    mode: -1,
+    ptDensity: 1,
+    contours: 1,
+    hullPts: 80,
+    layers: { mesh: true, points: true, envelope: true, plexus: true, slit: true, slitAlways: false }
+  };
+  const keep = { src: null, name: "procedural bust", q: new THREE3.Quaternion() };
   let S = null, loading = false;
   const clampDist = (k) => {
     if (k === "minDist" && VP.minDist > VP.maxDist - 0.02) VP.maxDist = Math.min(0.9, VP.minDist + 0.02);
     if (k === "maxDist" && VP.maxDist < VP.minDist + 0.02) VP.minDist = Math.max(0, VP.maxDist - 0.02);
     core2.syncUI();
+  };
+  const modeName = () => VP.mode < 0 ? "auto" : MODE_NAMES[VP.mode];
+  const setModeName = (v) => {
+    VP.mode = v === "auto" ? -1 : MODE_NAMES.indexOf(v);
+    if (S) S.refreshMode();
   };
   const mod = {
     id: "v1",
@@ -1132,25 +1343,136 @@ function createV1(core2) {
     label: "v1 :: syn_mesh_plexus",
     params: VP,
     accept: MESH_EXT,
-    keys: "M render mode \xB7 O rotate model",
-    ui: [
-      { t: "sep", label: "model  ryo_" },
-      { t: "info", label: "source", midId: "mName", mid: () => keep.name, id: "mVerts" },
-      { t: "cycle", label: "render", midId: "modeNow", id: "modeBtn", text: () => VP.mode < 0 ? "auto" : "lock", on: () => S && S.cycleMode() },
-      { t: "range", key: "deform", label: "deform", min: 0, max: 0.25, step: 5e-3, dec: 3 },
-      { t: "buttons", items: [
-        { label: "LOAD\u2026", on: () => core2.pickFiles(MESH_ACCEPT, (f) => mod.onDrop(f)) },
-        { label: "ROT X 90\xB0", on: () => S && S.rotateModel() },
-        { label: "BUST", on: () => S && S.resetBust() }
-      ] },
-      { t: "sep", label: "plexus  P / L" },
-      { t: "range", key: "pNum", label: "pNum", min: 100, max: 3e3, step: 50, dec: 0 },
-      { t: "range", key: "minDist", label: "minDist", min: 0, max: 0.4, step: 5e-3, dec: 3, on: () => clampDist("minDist") },
-      { t: "range", key: "maxDist", label: "maxDist", min: 0.05, max: 0.9, step: 5e-3, dec: 3, on: () => clampDist("maxDist") },
-      { t: "info", label: "lNum", id: "lNum", get: () => S ? S.lNum() : 0 },
-      { t: "sep", label: "post  slit-scan 2D" },
-      { t: "range", key: "slitStretch", label: "slitScanStretch", min: 0, max: 1, step: 0.01, dec: 2 }
-    ],
+    load: { formats: ".glb \xB7 .gltf (+.bin) \xB7 .obj \xB7 .ply \xB7 .stl", accept: MESH_ACCEPT, unit: "vertices", defaultLabel: "BUST" },
+    keys: "M render mode",
+    ui: {
+      layers: [
+        { key: "mesh", label: "mesh", help: "The sculpture surface (shading + contour lines)." },
+        { key: "points", label: "points", help: "The scan points of the source vertices." },
+        { key: "envelope", label: "envelope", help: "The faceted convex-hull envelope, its red tension edges and pins." },
+        { key: "plexus", label: "plexus", help: "The orbiting particles and their P / L lines." },
+        {
+          key: "slit",
+          label: "slit-scan fx",
+          soloSet: (L) => {
+            const on = !L.slitAlways;
+            L.slit = true;
+            L.slitAlways = on;
+          },
+          help: "The 2D post effect: slit-scan, spectral stretch, fracture line, block glitch. Off = the clean 3D image. SOLO = permanent full-frame slit-scan of whatever layers are visible (the slit-scan needs an image to scan)."
+        },
+        { key: "slitAlways", label: "slit-scan always", solo: false, help: "Keeps the slit-scan running permanently over the whole frame instead of only during bursts \u2014 the image becomes pure slit-scan." }
+      ],
+      source: [
+        {
+          t: "select",
+          label: "render mode",
+          options: ["auto", ...MODE_NAMES],
+          get: modeName,
+          set: setModeName,
+          help: "How the sculpture is drawn. sculpt = shaded surface + contour lines + points \xB7 scan = point cloud only \xB7 slice = dense thin contour slices \xB7 mass = solid shaded mass. auto = changes on every camera cut. Key M cycles."
+        },
+        {
+          t: "range",
+          key: "deform",
+          label: "deform",
+          min: 0,
+          max: 0.25,
+          step: 5e-3,
+          dec: 3,
+          help: "Amount of animated noise displacement pushed along the surface normals (0 = the raw model, untouched). Impacts add a short extra bump."
+        },
+        {
+          t: "range",
+          key: "ptDensity",
+          label: "points shown",
+          min: 0,
+          max: 1,
+          step: 0.01,
+          dec: 2,
+          help: "Fraction of the source vertices drawn as scan points (0 = none, 1 = every vertex). Lower it for heavy scans."
+        },
+        {
+          t: "range",
+          key: "contours",
+          label: "contour lines",
+          min: 0,
+          max: 3,
+          step: 0.05,
+          dec: 2,
+          help: "Density of the horizontal contour lines sliced through the sculpture (multiplier of the render mode default; 0 hides them)."
+        },
+        {
+          t: "range",
+          key: "hullPts",
+          label: "envelope points",
+          min: 12,
+          max: 240,
+          step: 4,
+          dec: 0,
+          on: () => S && S.rebuildHull(),
+          help: "Number of points sampled around the surface to build the faceted convex-hull envelope (more = finer facets, more edges)."
+        }
+      ],
+      algo: [
+        { t: "sub", label: "plexus  P / L" },
+        {
+          t: "range",
+          key: "pNum",
+          label: "pNum",
+          min: 100,
+          max: 3e3,
+          step: 50,
+          dec: 0,
+          help: "Number of particles orbiting around and through the sculpture."
+        },
+        {
+          t: "range",
+          key: "minDist",
+          label: "minDist",
+          min: 0,
+          max: 0.4,
+          step: 5e-3,
+          dec: 3,
+          on: () => clampDist("minDist"),
+          help: "Two particles closer than this are NOT linked (keeps tiny clumps from turning white). Impacts shrink it briefly."
+        },
+        {
+          t: "range",
+          key: "maxDist",
+          label: "maxDist",
+          min: 0.05,
+          max: 0.9,
+          step: 5e-3,
+          dec: 3,
+          on: () => clampDist("maxDist"),
+          help: "Two particles closer than this (and farther than minDist) are linked by a line. Larger = denser web. Impacts widen it briefly."
+        },
+        {
+          t: "range",
+          key: "lineCap",
+          label: "max lines",
+          min: 0,
+          max: 6e4,
+          step: 500,
+          dec: 0,
+          help: "Hard cap on the number of plexus lines drawn per frame (performance / readability)."
+        },
+        { t: "info", label: "lNum", id: "lNum", get: () => S ? S.lNum() : 0, help: "Lines actually drawn this frame." },
+        { t: "sub", label: "slit-scan 2D" },
+        {
+          t: "range",
+          key: "slitStretch",
+          label: "slit-scan stretch",
+          min: 0,
+          max: 1,
+          step: 0.01,
+          dec: 2,
+          help: "During /seq bursts (or while holding S) the image is smeared horizontally from a vertical slit at the centre of the screen: the centre column is repeated and flows out to the edges over time. 0 = no smear, 1 = long streaks, fast flow."
+        }
+      ]
+    },
+    info: () => ({ name: keep.name, count: S ? S.count() : 0 }),
     init() {
       S = build(core2, VP, keep, () => loading);
     },
@@ -1176,10 +1498,29 @@ function createV1(core2) {
       if (S) S.onSection(e);
     },
     onKey(k) {
-      if (S) S.onKey(k);
+      if (k === "m") {
+        const o = ["auto", ...MODE_NAMES];
+        setModeName(o[(o.indexOf(modeName()) + 1) % o.length]);
+        core2.syncUI();
+      } else if (S) S.onKey(k);
     },
     cut() {
       if (S) S.cut();
+    },
+    orient(axis, deg) {
+      keep.q.premultiply(new THREE3.Quaternion().setFromAxisAngle(AXES[axis], deg * Math.PI / 180));
+      if (S) S.applyOrient();
+    },
+    resetOrient() {
+      keep.q.identity();
+      if (S) S.applyOrient();
+    },
+    reset() {
+      keep.src = null;
+      keep.name = "procedural bust";
+      keep.q.identity();
+      if (S) S.resetBust();
+      core2.note("/model  procedural bust");
     },
     async onDrop(files) {
       if (loading) return;
@@ -1189,7 +1530,7 @@ function createV1(core2) {
         const r = await loadMeshFiles(files, { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) });
         keep.src = r.src;
         keep.name = r.name;
-        keep.rot = r.rot;
+        keep.q.setFromAxisAngle(AXES.x, -r.rot * Math.PI / 2);
         if (S) S.rebuildModel();
         const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
         core2.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? "cloud" : fmtK(t) + "t"} ${((performance.now() - t0) / 1e3).toFixed(1)}s`);
@@ -1202,6 +1543,7 @@ function createV1(core2) {
         setTimeout(() => core2.dropUI(null), 2600);
       }
       loading = false;
+      core2.syncUI();
     },
     dispose() {
       if (S) S.dispose();
@@ -1218,7 +1560,21 @@ function build(core2, VP, keep, isLoading) {
   const subject = new THREE3.Group();
   subject.position.y = 0.19;
   scene.add(subject);
+  const orient = new THREE3.Group();
+  orient.position.y = -0.19;
+  subject.add(orient);
+  const inner = new THREE3.Group();
+  inner.position.y = 0.19;
+  orient.add(inner);
+  const addRnd = (g) => {
+    if (!g.attributes.aRnd) {
+      const a = new Float32Array(g.attributes.position.count);
+      for (let i = 0; i < a.length; i++) a[i] = rand();
+      g.setAttribute("aRnd", new THREE3.BufferAttribute(a, 1));
+    }
+  };
   const bust = buildBust();
+  addRnd(bust.g);
   const SU = {
     uTime: { value: 0 },
     uNoiseAmp: { value: 0.075 },
@@ -1274,13 +1630,14 @@ function build(core2, VP, keep, isLoading) {
     polygonOffsetUnits: 1
   });
   const sculpt = new THREE3.Mesh(bust.g, sculptMat);
-  subject.add(sculpt);
+  inner.add(sculpt);
   const sculptPtsMat = new THREE3.ShaderMaterial({
-    uniforms: { ...SU, uPts: { value: 0.25 }, uPx: { value: PR2 }, uPtSize: { value: 1 } },
+    uniforms: { ...SU, uPts: { value: 0.25 }, uPx: { value: PR2 }, uPtSize: { value: 1 }, uDensity: { value: 1 } },
     vertexShader: DISPLACE + /* glsl */
     `
-      uniform float uPts,uPx,uPtSize; varying float vA;
+      uniform float uPts,uPx,uPtSize,uDensity; attribute float aRnd; varying float vA;
       void main(){
+        if(aRnd>uDensity){ gl_Position=vec4(2.0,2.0,2.0,1.0); gl_PointSize=0.0; vA=0.0; return; }
         vec3 q=displaceP(position,normal)+normal*0.004;
         vec4 mv=modelViewMatrix*vec4(q,1.0);
         vec3 n=normalize(normalMatrix*normal);
@@ -1295,7 +1652,7 @@ function build(core2, VP, keep, isLoading) {
     depthWrite: false
   });
   const sculptPts = new THREE3.Points(bust.g, sculptPtsMat);
-  subject.add(sculptPts);
+  inner.add(sculptPts);
   const MODES = [
     { surf: 1, contour: 1, cfreq: 26, pts: 0.22 },
     // sculpt
@@ -1330,7 +1687,7 @@ function build(core2, VP, keep, isLoading) {
     const a = MODEL.g.attributes.position, b = MODEL.g.attributes.normal, i = rand() * a.count | 0;
     return [new THREE3.Vector3().fromBufferAttribute(a, i), new THREE3.Vector3().fromBufferAttribute(b, i)];
   }
-  const MAX_HV = 160, MAX_HE = 480, MAX_HF = 320, N_CABLE = 12;
+  const MAX_HV = 280, MAX_HE = 840, MAX_HF = 560, N_CABLE = 12;
   const RED2 = [1, 0.102, 0.102];
   const Hull = {
     verts: [],
@@ -1374,12 +1731,12 @@ function build(core2, VP, keep, isLoading) {
     Hull.cab = new THREE3.LineSegments(cg, new THREE3.LineBasicMaterial({ color: new THREE3.Color(...RED2) }));
     for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) {
       o.frustumCulled = false;
-      subject.add(o);
+      inner.add(o);
     }
   }
   Hull.build = function() {
     const pts = [], src = [];
-    const n = 62 + randi(0, 42);
+    const n = Math.max(8, Math.round(VP.hullPts * (0.8 + rand() * 0.4)));
     while (pts.length < n) {
       const [s, nn] = sampleSurface();
       const off = 0.08 + rand() ** 1.5 * 0.22 + (rand() < 0.07 ? 0.32 : 0);
@@ -1600,6 +1957,7 @@ function build(core2, VP, keep, isLoading) {
     }
   };
   PL.update = function(dt2, t, minD, maxD, quant, qs, bright) {
+    const lineCap = Math.min(MAX_L, VP.lineCap);
     const N = VP.pNum, p = this.pos, dec = Math.exp(-dt2 / 0.32);
     for (let i = 0; i < N; i++) {
       const th = this.th[i] += this.w[i] * dt2, r = this.r[i];
@@ -1675,7 +2033,7 @@ function build(core2, VP, keep, isLoading) {
               } else {
                 LC[o] = LC[o + 1] = LC[o + 2] = LC[o + 3] = LC[o + 4] = LC[o + 5] = a * 0.62;
               }
-              if (++L >= MAX_L) break outer;
+              if (++L >= lineCap) break outer;
             }
           }
         }
@@ -1717,12 +2075,15 @@ function build(core2, VP, keep, isLoading) {
   }
   function updateCam(dt2) {
     const p = CAM.pre;
-    CAM.th += CAM.spd * dt2;
-    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    CAM.th += CAM.spd * dt2 * P2.orbit;
+    const N = core2.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;
+    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0);
     camera.lookAt(0, p.ty, 0);
     if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r);
+    camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS2[0].fov;
   camera.updateProjectionMatrix();
@@ -1896,6 +2257,7 @@ function build(core2, VP, keep, isLoading) {
     const old = MODEL.g;
     MODEL.g = g;
     MODEL.isPts = isPts;
+    addRnd(g);
     sculpt.geometry = g;
     sculptPts.geometry = g;
     sculpt.visible = !isPts;
@@ -1909,42 +2271,31 @@ function build(core2, VP, keep, isLoading) {
     labels();
   }
   function labels() {
-    $("mName").textContent = keep.name;
-    $("mName").title = keep.name;
-    $("mVerts").textContent = fmtK(MODEL.g.attributes.position.count);
-    $("modeBtn").textContent = VP.mode < 0 ? "auto" : "lock";
-    $("modeBtn").setAttribute("aria-pressed", VP.mode >= 0);
+    core2.syncUI();
   }
   function rebuildModel() {
     if (!keep.src) return;
-    const { g, isPts } = prepareMeshGeometry(keep.src, keep.rot);
+    const { g, isPts } = prepareMeshGeometry(keep.src, 0);
     applyModel(g, isPts);
+    applyOrient();
   }
-  function rotateModel() {
-    if (!keep.src || isLoading()) {
-      core2.note("/model  rotate applies to a loaded file");
-      return;
-    }
-    keep.rot = (keep.rot + 1) % 4;
-    rebuildModel();
-    core2.note(`/model  rotX ${keep.rot * 90}\xB0`);
+  function applyOrient() {
+    orient.quaternion.copy(keep.q);
+    Hull.hit(0.6);
   }
   function resetBust() {
-    keep.src = null;
-    keep.name = "procedural bust";
     if (MODEL.g !== bust.g) applyModel(bust.g, false);
-    else labels();
-    core2.note("/model  procedural bust");
+    applyOrient();
   }
-  function cycleMode() {
-    VP.mode = VP.mode >= MODES.length - 1 ? -1 : VP.mode + 1;
+  function refreshMode() {
     setMode(VP.mode < 0 ? modeIdx : VP.mode);
-    labels();
+  }
+  function rebuildHull() {
+    Hull.build();
+    Hull.hit(0.5);
   }
   function onKey(k) {
     if (k === "c") camCut(true);
-    else if (k === "m") cycleMode();
-    else if (k === "o") rotateModel();
   }
   function update(t, a) {
     dt = a.dt;
@@ -1964,13 +2315,24 @@ function build(core2, VP, keep, isLoading) {
     fx.distBoost *= e(0.16);
     fx.quant *= e(0.14);
     fx.slice *= e(0.1);
-    const slitT = time2 < fx.slitUntil || core2.keys.S ? 1 : 0;
+    const slitT = VP.layers.slit && (time2 < fx.slitUntil || core2.keys.S || VP.layers.slitAlways) ? 1 : 0;
+    if (!VP.layers.slit) fx.streamEnv = 0;
     fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(0.09);
     SU.uTime.value = time2;
     SU.uPulse.value = fx.pulse;
     SU.uSliceAmt.value = fx.slice;
     SU.uNoiseAmp.value = VP.deform * (1 + fx.pulse * 0.4);
-    subject.rotation.y += dt * 0.06;
+    subject.rotation.y += dt * 0.06 * P2.spin;
+    sculptMat.uniforms.uCFreq.value = MODES[modeIdx].cfreq * VP.contours;
+    sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
+    sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
+    const Ly = VP.layers;
+    sculpt.visible = Ly.mesh && !MODEL.isPts;
+    const basePts = MODEL.isPts ? Math.max(0.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
+    sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, 0.8);
+    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0;
+    for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
+    PL.points.visible = PL.lines.visible = Ly.plexus;
     const sc = 1 + 0.025 * fx.pulse;
     Hull.lines.scale.setScalar(sc);
     Hull.fill.scale.setScalar(sc);
@@ -1981,11 +2343,11 @@ function build(core2, VP, keep, isLoading) {
     Hull.update(dt);
     updateCam(dt);
   }
-  function render(renderer2, target) {
+  function render2(renderer2, target) {
     renderer2.setRenderTarget(rtScene);
     renderer2.clear();
     renderer2.render(scene, camera);
-    const held = core2.keys.S, slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    const held = VP.layers.slit && (core2.keys.S || VP.layers.slitAlways), slitOn = fx.slitEnv, W = post.u.uRes.value.x;
     slit.u.tScene.value = rtScene.texture;
     slit.u.tPrev.value = rtA.texture;
     slit.u.uSpeed.value = (3e-3 + 0.012 * VP.slitStretch) * dt * 60;
@@ -2006,8 +2368,8 @@ function build(core2, VP, keep, isLoading) {
     U.uBandSeed.value = fx.bandSeed;
     U.uBlockSeed.value = fx.blockSeed;
     U.uFracture.value = Math.max(slitOn, fx.streamEnv * 0.6);
-    U.uGlitch.value = P2.glitch * Math.max(fx.seqEnv * 0.9, fx.pulse * 0.2);
-    U.uRGB.value = P2.glitch * fx.seqEnv * 35e-4;
+    U.uGlitch.value = VP.layers.slit ? P2.glitch * Math.max(fx.seqEnv * 0.9, fx.pulse * 0.2) : 0;
+    U.uRGB.value = VP.layers.slit ? P2.glitch * fx.seqEnv * 35e-4 : 0;
     renderer2.setRenderTarget(target);
     renderer2.render(post.s, quadCam2);
   }
@@ -2028,10 +2390,10 @@ function build(core2, VP, keep, isLoading) {
   }
   setMode(VP.mode >= 0 ? VP.mode : 0);
   if (keep.src) rebuildModel();
-  else labels();
+  else applyOrient();
   return {
     update,
-    render,
+    render: render2,
     resize: resize2,
     onTrig,
     onSeq,
@@ -2039,9 +2401,11 @@ function build(core2, VP, keep, isLoading) {
     onSection,
     onKey,
     rebuildModel,
-    rotateModel,
     resetBust,
-    cycleMode,
+    refreshMode,
+    rebuildHull,
+    applyOrient,
+    count: () => MODEL.g.attributes.position.count,
     cut: () => camCut(true),
     lNum: () => PL.lNum,
     dispose
@@ -2238,9 +2602,19 @@ function prepareSplats(raw, rotSteps, normalize) {
 
 // src/versions/v2_ryo_3dgs.js
 var GEN_NAME = "generated: mineral bust";
+var AXES2 = { x: new THREE5.Vector3(1, 0, 0), y: new THREE5.Vector3(0, 1, 0), z: new THREE5.Vector3(0, 0, 1) };
 function createV2(core2) {
-  const VP = { stretch: 1, splatScale: 1, sliceFreq: 9, sliceDepth: 0.05, overlay: true };
-  const keep = { raw: null, rot: 0, name: GEN_NAME, packed: null, gen: null };
+  const VP = {
+    stretch: 1,
+    splatScale: 1,
+    density: 1,
+    lines: 150,
+    contract: 0.94,
+    sliceFreq: 9,
+    sliceDepth: 0.05,
+    layers: { splats: true, overlay: true }
+  };
+  const keep = { raw: null, name: GEN_NAME, packed: null, gen: null, q: new THREE5.Quaternion() };
   let S = null, loading = false;
   const log = { note: core2.note, stage: (m, s) => core2.dropUI("busy", m, s) };
   const mod = {
@@ -2250,23 +2624,98 @@ function createV2(core2) {
     label: "v2 :: ryo_gaussian_splat",
     params: VP,
     accept: SPLAT_EXT,
-    keys: "O rotate splats",
-    ui: [
-      { t: "sep", label: "source  3D gaussian splats" },
-      { t: "info", label: "splats", midId: "v2Name", mid: () => keep.name, id: "v2Count", get: () => S ? fmtK(S.count()) : "\u2014" },
-      { t: "drop", label: "drop a .splat / .ply here \u2014 or click to browse", on: () => core2.pickFiles(SPLAT_ACCEPT, (f) => mod.onDrop(f)) },
-      { t: "buttons", items: [
-        { label: "ROT X 90\xB0", on: () => S && S.rotate() },
-        { label: "GENERATE", on: () => S && S.useGenerated() }
-      ] },
-      { t: "sep", label: "splat tensors" },
-      { t: "range", key: "stretch", label: "Anisotropy Stretch", min: 0, max: 2, step: 0.01, dec: 2 },
-      { t: "range", key: "splatScale", label: "Splat Scale", min: 0.2, max: 2.5, step: 0.01, dec: 2 },
-      { t: "range", key: "sliceFreq", label: "Slice Frequency", min: 1, max: 40, step: 0.5, dec: 1 },
-      { t: "range", key: "sliceDepth", label: "Slice Depth", min: 0, max: 0.2, step: 5e-3, dec: 3 },
-      { t: "toggle", key: "overlay", label: "ryo_ overlay", hint: "150 tension lines" },
-      { t: "info", label: "depth sort", midId: "v2SortMode", mid: "back \u2192 front", id: "v2Sort", get: () => S ? S.sortInfo() : "\u2014" }
-    ],
+    load: { formats: ".splat \xB7 .ply (3DGS or point cloud)", accept: SPLAT_ACCEPT, unit: "splats", defaultLabel: "GENERATE" },
+    keys: "",
+    ui: {
+      layers: [
+        { key: "splats", label: "splats", help: "The 3D gaussian splats themselves." },
+        { key: "overlay", label: "ryo_ overlay", help: "The tension lines, red edges and cluster nodes." }
+      ],
+      source: [
+        {
+          t: "range",
+          key: "splatScale",
+          label: "Splat Scale",
+          min: 0.2,
+          max: 2.5,
+          step: 0.01,
+          dec: 2,
+          help: "Size multiplier of every gaussian (1 = as trained / generated). Small values turn the volume into a fine point cloud, large ones into a soft fog."
+        },
+        {
+          t: "range",
+          key: "density",
+          label: "splats shown",
+          min: 0,
+          max: 1,
+          step: 0.01,
+          dec: 2,
+          help: "Fraction of the splats drawn (random subset). Lower it to thin the volume or to speed up heavy scenes."
+        },
+        {
+          t: "range",
+          key: "lines",
+          label: "overlay lines",
+          min: 0,
+          max: 150,
+          step: 1,
+          dec: 0,
+          help: "Number of ryo_ tension lines drawn between the main clusters of splats (0 hides the overlay). The longest edges are red."
+        }
+      ],
+      algo: [
+        {
+          t: "range",
+          key: "stretch",
+          label: "Anisotropy Stretch",
+          min: 0,
+          max: 2,
+          step: 0.01,
+          dec: 2,
+          help: "On /seq bursts (or while holding S), each gaussian is stretched along the world X or Z axis and thinned on the two others, in random horizontal bands: the sculpture turns into 3D spectral beams. 0 = off."
+        },
+        {
+          t: "range",
+          key: "contract",
+          label: "Contraction",
+          min: 0,
+          max: 1,
+          step: 0.01,
+          dec: 2,
+          help: "On /trig impacts every gaussian shrinks instantly toward a point, then relaxes. 1 = collapse to a fine point cloud, 0 = off."
+        },
+        {
+          t: "range",
+          key: "sliceFreq",
+          label: "Slice Frequency",
+          min: 1,
+          max: 40,
+          step: 0.5,
+          dec: 1,
+          help: "Number of slicing planes across the volume. Square waves on /seq bursts and accents, soft sine waves on drone grains; sliced slabs flip to a monochrome negative."
+        },
+        {
+          t: "range",
+          key: "sliceDepth",
+          label: "Slice Depth",
+          min: 0,
+          max: 0.2,
+          step: 5e-3,
+          dec: 3,
+          help: "How far the slabs push the splats along their own normal (scaled by glitchIntensity)."
+        },
+        {
+          t: "info",
+          label: "depth sort",
+          midId: "v2SortMode",
+          mid: "back \u2192 front",
+          id: "v2Sort",
+          get: () => S ? S.sortInfo() : "\u2014",
+          help: "Splats are re-sorted from far to near every frame (16-bit counting sort, in a Web Worker) so their transparency composites correctly."
+        }
+      ]
+    },
+    info: () => ({ name: keep.name, count: S ? S.count() : 0 }),
     init() {
       S = build2(core2, VP, keep);
     },
@@ -2297,17 +2746,38 @@ function createV2(core2) {
     cut() {
       if (S) S.cut();
     },
+    orient(axis, deg) {
+      keep.q.premultiply(new THREE5.Quaternion().setFromAxisAngle(AXES2[axis], deg * Math.PI / 180));
+      if (S) S.applyOrient();
+    },
+    resetOrient() {
+      keep.q.identity();
+      if (S) S.applyOrient();
+    },
+    reset() {
+      Object.assign(keep, { raw: null, packed: null, name: GEN_NAME });
+      keep.q.identity();
+      if (S) {
+        S.useGenerated();
+        S.applyOrient();
+      }
+      core2.syncUI();
+    },
     async onDrop(files) {
       if (loading) return;
       loading = true;
       const t0 = performance.now();
       try {
         const r = await loadSplatFiles(files, log);
-        core2.dropUI("busy", "PACKING " + r.name, "rotation, robust normalisation, culling\u2026");
+        core2.dropUI("busy", "PACKING " + r.name, "robust normalisation, culling\u2026");
         await yieldUI();
-        const packed = prepareSplats(r.raw, r.rot, true);
-        Object.assign(keep, { raw: r.raw, rot: r.rot, name: r.name, packed });
-        if (S) S.setData(packed);
+        const packed = prepareSplats(r.raw, 0, true);
+        Object.assign(keep, { raw: r.raw, name: r.name, packed });
+        keep.q.setFromAxisAngle(AXES2.x, -r.rot * Math.PI / 2);
+        if (S) {
+          S.setData(packed);
+          S.applyOrient();
+        }
         core2.note(`/load  ok ${fmtK(packed.n)} splats (${r.raw.kind}) ${((performance.now() - t0) / 1e3).toFixed(1)}s`);
         core2.dropUI(null);
       } catch (err) {
@@ -2318,6 +2788,7 @@ function createV2(core2) {
         setTimeout(() => core2.dropUI(null), 2600);
       }
       loading = false;
+      core2.syncUI();
     },
     dispose() {
       if (S) S.dispose();
@@ -2409,7 +2880,7 @@ uniform highp sampler2D tB;   // scale.xyz, random
 uniform highp sampler2D tC;   // rotation quaternion xyzw
 uniform highp sampler2D tD;   // colour rgb
 uniform vec2 uViewport;
-uniform float uScale, uStretch, uBandSeed, uBandDensity, uBandFreq, uPoint, uPulse;
+uniform float uScale, uStretch, uBandSeed, uBandDensity, uBandFreq, uPoint, uPulse, uDensity, uContract;
 uniform float uSliceAmt, uSliceFreq, uSlicePhase, uSliceDepth, uSliceSquare;
 uniform vec3 uAxis, uSliceDir;
 attribute float aIdx;
@@ -2427,6 +2898,7 @@ void main(){
   ivec2 tc=ivec2(i%TW, i/TW);
   vec4 A=texelFetch(tA,tc,0), B=texelFetch(tB,tc,0), Q=texelFetch(tC,tc,0), D=texelFetch(tD,tc,0);
   vec3 c=A.xyz; float op=A.w; vec3 s=B.xyz*uScale; float rnd=B.w;
+  if(rnd>uDensity){ gl_Position=vec4(0.0,0.0,2.0,1.0); return; }
   mat3 R=qmat(normalize(Q));
   vec3 nrm = s.x<s.y ? (s.x<s.z ? R[0] : R[2]) : (s.y<s.z ? R[1] : R[2]);   // normal = shortest axis
   vec3 col=D.rgb;
@@ -2439,7 +2911,7 @@ void main(){
   col=mix(col,vec3(1.0-dot(col,vec3(0.299,0.587,0.114))),neg);
 
   // surgical contraction: every gaussian collapses to a fine point
-  s*=mix(1.0,0.06,uPoint);
+  s*=mix(1.0,0.06,uPoint*uContract);
 
   // anisotropic 3D slit-scan: per horizontal band, stretch along the world X or Z axis, thin the others
   float band=floor(c.y*uBandFreq);
@@ -2470,7 +2942,7 @@ void main(){
   vec2 ax1=e1*min(sqrt(l1),1024.0), ax2=vec2(-e1.y,e1.x)*min(sqrt(l2),1024.0);
   vP=position.xy*3.0;                                   // quad corner in sigma units (\xB13\u03C3)
   gl_Position=vec4(ndc.xy+(vP.x*ax1+vP.y*ax2)*2.0/uViewport, ndc.z, 1.0);
-  op*=mix(1.0,1.5,uPoint);
+  op*=mix(1.0,1.5,uPoint*uContract);
   vCol=vec4(col*(1.0+uPulse*0.35), clamp(op,0.0,1.0));
 }`
 );
@@ -2657,14 +3129,15 @@ function makeOverlay(group, PR2) {
       this.red = this.edges.map((_, i) => lens[i] >= thr || rand() < 0.03 ? 1 : 0);
       for (let i = 0; i < MAXN; i++) this.rnd[i] = rand();
       this.jit.fill(0);
-      lines.geometry.setDrawRange(0, this.edges.length * 2);
       pts.geometry.setDrawRange(0, N);
     },
     shake(A) {
       for (let i = 0; i < this.nodes.length * 3; i++) this.jit[i] += (rand() - 0.5) * A * 0.12;
     },
-    update(dt, stretch, axis, visible) {
+    update(dt, stretch, axis, count) {
+      const visible = count > 0;
       lines.visible = pts.visible = visible;
+      lines.geometry.setDrawRange(0, Math.min(this.edges.length, count) * 2);
       if (!visible) return;
       const dj = Math.exp(-dt / 0.2);
       this.env *= Math.exp(-dt / 0.2);
@@ -2711,6 +3184,8 @@ function build2(core2, VP, keep) {
   let PR2 = core2.PR, time2 = 0, dt = 0, data = null, mesh = null, geo = null, texs = [];
   const scene = new THREE5.Scene(), camera = new THREE5.PerspectiveCamera(32, 1, 0.05, 200), group = new THREE5.Group();
   scene.add(group);
+  const orient = new THREE5.Group();
+  group.add(orient);
   const u = (v) => ({ value: v });
   const U = {
     tA: u(null),
@@ -2725,6 +3200,8 @@ function build2(core2, VP, keep) {
     uBandFreq: u(16),
     uPoint: u(0),
     uPulse: u(0),
+    uDensity: u(1),
+    uContract: u(0.94),
     uSliceAmt: u(0),
     uSliceFreq: u(9),
     uSlicePhase: u(0),
@@ -2747,7 +3224,7 @@ function build2(core2, VP, keep) {
     blendSrcAlpha: THREE5.OneFactor,
     blendDstAlpha: THREE5.OneMinusSrcAlphaFactor
   });
-  const sorter = makeSorter(), ov = makeOverlay(group, PR2);
+  const sorter = makeSorter(), ov = makeOverlay(orient, PR2);
   const fx = { lastHit: -9, point: 0, pulse: 0, stretch: 0, stream: 0, slice: 0, sliceSq: 1, slicePhase: 0, bandSeed: 0, bandDensity: 0.6, axis: new THREE5.Vector3(1, 0, 0), sliceDir: SLICE_DIRS[0].clone() };
   const _q = new THREE5.Quaternion(), _mv = new THREE5.Matrix4(), _v = new THREE5.Vector3();
   let wasHeld = false;
@@ -2776,23 +3253,15 @@ function build2(core2, VP, keep) {
     geo.instanceCount = d.n;
     mesh = new THREE5.Mesh(geo, mat);
     mesh.frustumCulled = false;
-    group.add(mesh);
+    orient.add(mesh);
     sorter.init(d.centers, d.n, attr);
     ov.build(d);
     ov.env = 1;
-    $("v2Name").textContent = keep.name;
-    $("v2Name").title = keep.name;
-    $("v2Count").textContent = fmtK(d.n);
+    core2.syncUI();
   }
-  function rotate() {
-    if (!keep.raw) {
-      core2.note("/model  rotate applies to a loaded file");
-      return;
-    }
-    keep.rot = (keep.rot + 1) % 4;
-    keep.packed = prepareSplats(keep.raw, keep.rot, true);
-    setData(keep.packed);
-    core2.note(`/model  rotX ${keep.rot * 90}\xB0`);
+  function applyOrient() {
+    orient.quaternion.copy(keep.q);
+    ov.env = 1;
   }
   function useGenerated() {
     Object.assign(keep, { raw: null, packed: null, name: GEN_NAME });
@@ -2815,12 +3284,15 @@ function build2(core2, VP, keep) {
   }
   function updateCam() {
     const p = CAM.pre;
-    CAM.th += CAM.spd * dt;
-    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)), ce = Math.cos(p.el);
-    camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
+    CAM.th += CAM.spd * dt * P2.orbit;
+    const N = core2.nav, el = Math.max(-1.5, Math.min(1.5, p.el + N.pitch)), th = CAM.th + N.yaw;
+    const r = p.r * (1 - 0.07 * Math.min(1, (time2 - CAM.tCut) / 14)) * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r + p.ty, Math.cos(th) * ce * r);
     camera.up.set(0, 1, 0);
     camera.lookAt(0, p.ty, 0);
     if (p.roll) camera.rotateZ(p.roll);
+    camera.translateX(-N.panX * r);
+    camera.translateY(N.panY * r);
   }
   camera.fov = PRESETS[0].fov;
   camera.updateProjectionMatrix();
@@ -2877,7 +3349,6 @@ function build2(core2, VP, keep) {
   }
   function onKey(k) {
     if (k === "c") camCut(true);
-    else if (k === "o") rotate();
   }
   function update(t, a) {
     dt = a.dt;
@@ -2891,8 +3362,9 @@ function build2(core2, VP, keep) {
     if (held && !wasHeld) pickAxis(rand() < 0.5);
     wasHeld = held;
     const burst = fx.stretch >= fx.stream * 0.3, st = held ? 1 : Math.max(fx.stretch, fx.stream * 0.3);
-    group.rotation.y += dt * 0.05;
-    _q.copy(group.quaternion).invert();
+    group.rotation.y += dt * 0.05 * P2.spin;
+    group.updateMatrixWorld();
+    orient.getWorldQuaternion(_q).invert();
     U.uAxis.value.copy(fx.axis).applyQuaternion(_q);
     U.uSliceDir.value.copy(fx.sliceDir).applyQuaternion(_q);
     U.uStretch.value = VP.stretch * st;
@@ -2906,16 +3378,19 @@ function build2(core2, VP, keep) {
     U.uSliceDepth.value = VP.sliceDepth * (0.5 + G);
     U.uPoint.value = Math.min(1, fx.point);
     U.uScale.value = VP.splatScale;
+    U.uDensity.value = VP.density;
+    U.uContract.value = VP.contract;
     U.uPulse.value = fx.pulse;
-    ov.update(dt, VP.stretch * st * 0.5, U.uAxis.value, VP.overlay);
+    ov.update(dt, VP.stretch * st * 0.5, U.uAxis.value, VP.layers.overlay ? Math.round(VP.lines) : 0);
+    if (mesh) mesh.visible = VP.layers.splats;
     updateCam();
     camera.updateMatrixWorld();
     group.updateMatrixWorld();
-    _mv.multiplyMatrices(camera.matrixWorldInverse, group.matrixWorld);
+    _mv.multiplyMatrices(camera.matrixWorldInverse, orient.matrixWorld);
     const m = _mv.elements;
     sorter.request([m[2], m[6], m[10], m[14]]);
   }
-  function render(renderer2, target) {
+  function render2(renderer2, target) {
     renderer2.setRenderTarget(target);
     renderer2.render(scene, camera);
   }
@@ -2934,9 +3409,10 @@ function build2(core2, VP, keep) {
     texs.forEach((t) => t.dispose());
   }
   setData(keep.packed || keep.gen || (keep.gen = generate()));
+  applyOrient();
   return {
     update,
-    render,
+    render: render2,
     resize: resize2,
     onTrig,
     onSeq,
@@ -2944,7 +3420,7 @@ function build2(core2, VP, keep) {
     onSection,
     onKey,
     setData,
-    rotate,
+    applyOrient,
     useGenerated,
     cut: () => camCut(true),
     count: () => data ? data.n : 0,
@@ -2957,26 +3433,52 @@ function build2(core2, VP, keep) {
 var VERSION_FACTORIES = [createV1, createV2];
 
 // src/main.js
-var BUILD = "2.0";
+var BUILD = "2.3";
 var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-var P = { bpm: 140, master: 0.8, glitch: 0.65, mono: false, invCh: false, strobe: !reduceMotion, camCut: true };
+var AUDIO_EXT = ["wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "aif", "aiff", "opus", "webm"];
+var AUDIO_ACCEPT = AUDIO_EXT.map((e) => "." + e).join(",") + ",audio/*";
+var P = {
+  bpm: 140,
+  master: 0.8,
+  section: "auto",
+  sampleMix: 0.5,
+  // audio
+  dry: 1,
+  revWet: 0.35,
+  revSize: 2.6,
+  delWet: 0.28,
+  delTime: 321,
+  delFb: 0.42,
+  // fx returns
+  fx: { sub: { rev: 0, del: 0 }, click: { rev: 0, del: 1 }, noise: { rev: 1, del: 0 }, fm: { rev: 1, del: 0 }, air: { rev: 1, del: 0 }, smp: { rev: 1, del: 1 } },
+  glitch: 0.65,
+  mono: false,
+  keepRed: true,
+  invCh: false,
+  strobe: !reduceMotion,
+  // look
+  camCut: true,
+  orbit: 1,
+  spin: 1,
+  rotStep: 90
+  // camera & orientation
+};
 var keys = { S: false };
 var engine = new AudioEngine(P);
-var canvas = $("c");
-var renderer = new THREE6.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+var renderer = new THREE6.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
 renderer.outputColorSpace = THREE6.LinearSRGBColorSpace;
 renderer.setClearColor(0, 1);
 var rtOut = new THREE6.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE6.LinearFilter, magFilter: THREE6.LinearFilter });
 var final = fullscreenPass(
-  { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 } },
+  { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 } },
   /* glsl */
   `
-  uniform sampler2D tIn; uniform float uInvert,uMono; varying vec2 vUv;
+  uniform sampler2D tIn; uniform float uInvert,uMono,uKeepRed; varying vec2 vUv;
   void main(){
     vec3 col=clamp(texture2D(tIn,vUv).rgb,0.0,1.0);
     float redness=(col.r-max(col.g,col.b))/max(col.r,1e-3);
     float grayRed=step(abs(col.g-col.b),0.03)*step(col.g,col.r+0.001);
-    float isRed=max(grayRed,smoothstep(0.55,0.8,redness));
+    float isRed=max(grayRed,smoothstep(0.55,0.8,redness))*uKeepRed;
     col=mix(col,mix(vec3(dot(col,vec3(0.299,0.587,0.114))),col,isRed),uMono);
     float m=min(col.r,min(col.g,col.b)), c=max(col.r-m,0.0);
     vec3 keepRed=vec3(1.0-m-c)+c*vec3(1.0,0.1,0.1);
@@ -2988,15 +3490,13 @@ var PR = 1;
 var time = 0;
 var invFrames = 0;
 var active = null;
-var UI = {
+var dragDepth = 0;
+var OSC = {
   ledLvl: 0,
   ledCol: "255,255,255",
-  count: 0,
   lines: [],
   dirty: false,
-  fpsAcc: 0,
-  fpsN: 0,
-  readouts: [],
+  n: { "/trig": 0, "/seq": 0, "/sec": 0 },
   led(kind) {
     if (kind === "drone") {
       if (this.ledLvl < 0.35) {
@@ -3008,15 +3508,13 @@ var UI = {
     this.ledLvl = 1;
     this.ledCol = kind === "/seq" ? "255,95,168" : "255,255,255";
   },
-  osc(addr, e) {
+  msg(addr, e) {
     this.led(addr);
-    this.count++;
+    this.n[addr]++;
     const ch = e.pan < -0.3 ? "L" : e.pan > 0.3 ? "R" : "C";
     let s;
-    if (addr === "/sec") {
-      s = `/sec   ,si  ${e.name} ${e.bars}`;
-      $("secName").textContent = e.name;
-    } else {
+    if (addr === "/sec") s = `/sec   ,si  ${e.name} ${e.bars}`;
+    else {
       const f = e.freq >= 1e3 ? (e.freq / 1e3).toFixed(2) + "k" : e.freq.toFixed(1);
       s = `${addr.padEnd(6)} ,fffs ${e.intensity.toFixed(2)} ${f.padStart(6)} ${(e.dur * 1e3).toFixed(1).padStart(5)}ms ${ch}`;
       if (addr === "/seq" && !e.stream) s += ` ${e.idx + 1}/${e.n}`;
@@ -3029,30 +3527,9 @@ var UI = {
     this.lines.push(s);
     if (this.lines.length > 5) this.lines.shift();
     this.dirty = true;
-  },
-  tick(dt) {
-    this.ledLvl *= Math.exp(-dt / 0.07);
-    const l = this.ledLvl, led = $("led");
-    led.style.background = l > 0.03 ? `rgba(${this.ledCol},${0.25 + 0.75 * l})` : "#2a1f24";
-    led.style.boxShadow = l > 0.05 ? `0 0 ${4 + 10 * l}px rgba(${this.ledCol},${l})` : "none";
-    this.fpsAcc += dt;
-    this.fpsN++;
-    if (this.fpsAcc > 0.4) {
-      $("fps").textContent = (this.fpsN / this.fpsAcc).toFixed(1);
-      this.fpsAcc = 0;
-      this.fpsN = 0;
-      $("barNum").textContent = engine.bar;
-      for (const r of this.readouts) r.el.textContent = r.get();
-    }
-    if (this.dirty) {
-      $("log").textContent = this.lines.join("\n");
-      $("oscCount").textContent = this.count;
-      $("lastAddr").textContent = this.last || "\u2014";
-      this.dirty = false;
-    }
   }
 };
-var note = (s) => UI.push(s);
+var note = (s) => OSC.push(s);
 var DROP_IDLE = [$("dropMsg").textContent, $("dropSub").innerHTML];
 function dropUI(state, msg, sub) {
   const el = $("drop");
@@ -3062,7 +3539,293 @@ function dropUI(state, msg, sub) {
   if (sub) $("dropSub").textContent = sub;
   else $("dropSub").innerHTML = DROP_IDLE[1];
 }
-var uiItems = [];
+function render(box, items, obj) {
+  const out = { ctl: [], reads: [] };
+  box.textContent = "";
+  const val = (it) => it.get ? it.get() : (it.obj || obj)[it.key];
+  const put = (it, v) => {
+    if (it.set) it.set(v);
+    else (it.obj || obj)[it.key] = v;
+    if (it.on) it.on(v);
+  };
+  for (const it of items) {
+    const el = document.createElement("div");
+    if (it.help) {
+      el.dataset.help = it.help;
+      el.title = it.help;
+    }
+    const lab = () => {
+      const l = document.createElement("label");
+      l.textContent = it.label;
+      return l;
+    };
+    if (it.t === "sub") {
+      el.className = "sub";
+      el.textContent = it.label;
+    } else if (it.t === "note") {
+      el.className = "note";
+      el.textContent = it.text;
+    } else if (it.t === "range") {
+      el.className = "row";
+      const inp = document.createElement("input"), o = document.createElement("span"), l = lab();
+      inp.type = "range";
+      inp.min = it.min;
+      inp.max = it.max;
+      inp.step = it.step;
+      o.className = "val";
+      inp.id = ("p_" + (it.key || it.label)).replace(/\W/g, "_") + "_" + Math.random().toString(36).slice(2, 6);
+      l.htmlFor = inp.id;
+      const fmt = (v) => (+v).toFixed(it.dec) + (it.unit || "");
+      inp.addEventListener("input", () => {
+        put(it, parseFloat(inp.value));
+        o.textContent = fmt(val(it));
+      });
+      el.append(l, inp, o);
+      out.ctl.push(() => {
+        const v = val(it);
+        inp.value = v;
+        o.textContent = fmt(v);
+      });
+    } else if (it.t === "toggle") {
+      el.className = "row";
+      const hint2 = document.createElement("span"), btn = document.createElement("button");
+      hint2.className = "dim";
+      hint2.textContent = it.hint || "";
+      btn.className = "tog";
+      btn.type = "button";
+      if (it.key === "invCh") btn.classList.add("red");
+      btn.addEventListener("click", () => {
+        put(it, !val(it));
+        syncUI();
+        btn.blur();
+      });
+      el.append(lab(), hint2, btn);
+      out.ctl.push(() => {
+        const v = !!val(it);
+        btn.textContent = v ? "ON" : "OFF";
+        btn.setAttribute("aria-pressed", v);
+      });
+    } else if (it.t === "select") {
+      el.className = "block";
+      const seg = document.createElement("div");
+      seg.className = "seg";
+      for (const op of it.options) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = op;
+        b.dataset.v = op;
+        b.addEventListener("click", () => {
+          put(it, op);
+          syncUI();
+          b.blur();
+        });
+        seg.appendChild(b);
+      }
+      el.append(lab(), seg);
+      out.ctl.push(() => {
+        const v = val(it);
+        for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.v === v);
+      });
+    } else if (it.t === "info") {
+      el.className = "row";
+      const mid = document.createElement("span"), v = document.createElement("span");
+      mid.className = "clip";
+      v.className = "val";
+      el.append(lab(), mid, v);
+      const upd = () => {
+        if (it.mid) {
+          mid.textContent = typeof it.mid === "function" ? it.mid() : it.mid;
+          mid.title = mid.textContent;
+        }
+        if (it.get) v.textContent = it.get();
+      };
+      out.ctl.push(upd);
+      out.reads.push(upd);
+    } else if (it.t === "buttons") {
+      el.className = "btns";
+      for (const b of it.items) {
+        const x = document.createElement("button");
+        x.type = "button";
+        const label = () => typeof b.label === "function" ? b.label() : b.label;
+        x.textContent = label();
+        if (b.help) {
+          x.dataset.help = b.help;
+          x.title = b.help;
+        }
+        x.addEventListener("click", () => {
+          b.on();
+          x.blur();
+        });
+        el.appendChild(x);
+        out.ctl.push(() => {
+          x.textContent = label();
+        });
+      }
+    } else if (it.t === "drop") {
+      el.className = "dropzone";
+      el.tabIndex = 0;
+      el.setAttribute("role", "button");
+      const t = document.createElement("b"), s = document.createElement("span");
+      el.append(t, s);
+      el.addEventListener("click", it.on);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") it.on();
+      });
+      el.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        el.classList.add("hot");
+      });
+      el.addEventListener("dragleave", () => el.classList.remove("hot"));
+      el.addEventListener("drop", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.classList.remove("hot");
+        dragDepth = 0;
+        dropUI(null);
+        if (e.dataTransfer.files.length) it.files([...e.dataTransfer.files]);
+      });
+      out.ctl.push(() => {
+        t.textContent = it.title();
+        s.textContent = it.sub();
+      });
+    } else if (it.t === "text") {
+      el.className = "row";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.spellcheck = false;
+      inp.placeholder = it.placeholder || "";
+      inp.className = "txt";
+      if (it.id) inp.id = it.id;
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          it.on(inp.value);
+          inp.blur();
+        }
+      });
+      el.append(lab(), inp);
+    } else if (it.t === "list") {
+      el.className = "list";
+      out.ctl.push(() => {
+        el.textContent = "";
+        const rows = it.rows();
+        if (!rows.length) {
+          const e = document.createElement("div");
+          e.className = "dim pad";
+          e.textContent = it.empty;
+          el.appendChild(e);
+        }
+        rows.forEach((r, i) => {
+          const d = document.createElement("div");
+          d.className = "li";
+          const n = document.createElement("span");
+          n.className = "clip";
+          n.textContent = r;
+          n.title = r;
+          const x = document.createElement("button");
+          x.type = "button";
+          x.textContent = "\xD7";
+          x.title = "remove this sample";
+          x.addEventListener("click", () => {
+            it.remove(i);
+            syncUI();
+          });
+          d.append(n, x);
+          el.appendChild(d);
+        });
+      });
+    } else if (it.t === "layers") {
+      el.className = "layers";
+      const L = it.obj;
+      for (const ly of it.items) {
+        const r = document.createElement("div");
+        r.className = "row lrow";
+        if (ly.help) {
+          r.dataset.help = ly.help;
+          r.title = ly.help;
+        }
+        const l = document.createElement("label");
+        l.textContent = ly.label;
+        const solo = document.createElement("button");
+        solo.type = "button";
+        solo.className = "solo";
+        solo.textContent = "SOLO";
+        const tg = document.createElement("button");
+        tg.type = "button";
+        tg.className = "tog";
+        if (ly.solo === false) solo.style.visibility = "hidden";
+        tg.addEventListener("click", () => {
+          L[ly.key] = !L[ly.key];
+          syncUI();
+          tg.blur();
+        });
+        solo.addEventListener("click", () => {
+          if (ly.soloSet) {
+            ly.soloSet(L);
+            syncUI();
+            solo.blur();
+            return;
+          }
+          const only = it.items.filter((x) => x.solo !== false);
+          const already = only.every((x) => L[x.key] === (x.key === ly.key));
+          for (const x of only) L[x.key] = already ? true : x.key === ly.key;
+          syncUI();
+          solo.blur();
+        });
+        r.append(l, solo, tg);
+        el.appendChild(r);
+        out.ctl.push(() => {
+          tg.textContent = L[ly.key] ? "ON" : "OFF";
+          tg.setAttribute("aria-pressed", !!L[ly.key]);
+        });
+      }
+    } else if (it.t === "matrix") {
+      el.className = "matrix";
+      const head = document.createElement("div");
+      head.className = "mrow mhead";
+      head.innerHTML = "<span></span>" + it.cols.map((c) => `<span>${c[1]}</span>`).join("");
+      el.appendChild(head);
+      for (const [key, label, help] of it.rows) {
+        const r = document.createElement("div");
+        r.className = "mrow";
+        if (help) {
+          r.dataset.help = help;
+          r.title = help;
+        }
+        const l = document.createElement("label");
+        l.textContent = label;
+        r.appendChild(l);
+        for (const [ck] of it.cols) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "tog";
+          b.addEventListener("click", () => {
+            it.obj[key][ck] = it.obj[key][ck] ? 0 : 1;
+            it.on();
+            syncUI();
+            b.blur();
+          });
+          r.appendChild(b);
+          out.ctl.push(() => {
+            const v = !!it.obj[key][ck];
+            b.textContent = v ? "ON" : "\xB7";
+            b.setAttribute("aria-pressed", v);
+          });
+        }
+        el.appendChild(r);
+      }
+    } else if (it.t === "html") {
+      el.className = it.cls || "";
+      el.innerHTML = it.html;
+    }
+    box.appendChild(el);
+  }
+  return out;
+}
+var staticUI = [];
+var versionUI = [];
+function syncUI() {
+  for (const s of [...staticUI, ...versionUI]) for (const f of s.ctl) f();
+}
 var core = {
   THREE: THREE6,
   renderer,
@@ -3071,6 +3834,7 @@ var core = {
   keys,
   note,
   dropUI,
+  syncUI,
   get time() {
     return time;
   },
@@ -3085,136 +3849,13 @@ var core = {
     f.accept = accept;
     f._cb = cb;
     f.click();
-  },
-  syncUI() {
-    for (const u of uiItems) {
-      const v = u.v.params[u.it.key];
-      if (u.it.t === "range") {
-        u.inp.value = v;
-        u.out.textContent = (+v).toFixed(u.it.dec);
-      } else {
-        u.btn.textContent = v ? "ON" : "OFF";
-        u.btn.setAttribute("aria-pressed", !!v);
-      }
-    }
   }
 };
-var setTog = (k, v) => {
-  P[k] = v;
-  const b = $(k);
-  b.setAttribute("aria-pressed", v);
-  b.textContent = v ? "ON" : "OFF";
-};
-for (const [k, dec] of [["bpm", 0], ["master", 2], ["glitch", 2]]) {
-  const el = $(k), out = document.querySelector(`[data-for="${k}"]`);
-  el.value = P[k];
-  const upd = () => {
-    P[k] = parseFloat(el.value);
-    out.textContent = P[k].toFixed(dec);
-    if (k === "master") engine.setVolume(P.master);
-  };
-  el.addEventListener("input", upd);
-  upd();
-}
-for (const k of ["mono", "invCh", "strobe", "camCut"]) {
-  setTog(k, P[k]);
-  $(k).addEventListener("click", (e) => {
-    setTog(k, !P[k]);
-    e.currentTarget.blur();
-  });
-}
-$("tbTitle").addEventListener("click", () => {
-  const f = $("params").classList.toggle("folded");
-  $("tbFold").textContent = f ? "[+]" : "[\u2013]";
-});
 $("fileIn").addEventListener("change", (e) => {
   const f = [...e.target.files];
   e.target.value = "";
   if (f.length && e.target._cb) e.target._cb(f);
 });
-function buildVersionUI(v) {
-  const box = $("vparams");
-  box.textContent = "";
-  uiItems = [];
-  UI.readouts = [];
-  const row = (cls, html) => {
-    const d = document.createElement("div");
-    d.className = cls;
-    d.innerHTML = html;
-    box.appendChild(d);
-    return d;
-  };
-  const txt = (x) => typeof x === "function" ? x() : x || "";
-  for (const it of v.ui) {
-    if (it.t === "sep") row("sep", "").textContent = it.label;
-    else if (it.t === "range") {
-      const id = `vp_${v.id}_${it.key}`, d = row("row", `<label for="${id}"></label><input id="${id}" type="range" min="${it.min}" max="${it.max}" step="${it.step}"><span class="val"></span>`);
-      d.querySelector("label").textContent = it.label;
-      const inp = d.querySelector("input"), out = d.querySelector(".val");
-      inp.addEventListener("input", () => {
-        v.params[it.key] = parseFloat(inp.value);
-        out.textContent = v.params[it.key].toFixed(it.dec);
-        if (it.on) it.on();
-      });
-      uiItems.push({ v, it, inp, out });
-    } else if (it.t === "toggle") {
-      const d = row("row", `<label></label><span class="dim"></span><button class="tog" type="button"></button>`);
-      d.querySelector("label").textContent = it.label;
-      d.querySelector(".dim").textContent = it.hint || "";
-      const btn = d.querySelector("button");
-      btn.addEventListener("click", () => {
-        v.params[it.key] = !v.params[it.key];
-        core.syncUI();
-        btn.blur();
-        if (it.on) it.on();
-      });
-      uiItems.push({ v, it, btn });
-    } else if (it.t === "info") {
-      const d = row("row", `<label></label><span class="clip"></span><span class="val"></span>`);
-      d.querySelector("label").textContent = it.label;
-      const mid = d.querySelector(".clip"), val = d.querySelector(".val");
-      if (it.midId) mid.id = it.midId;
-      if (it.id) val.id = it.id;
-      mid.textContent = txt(it.mid);
-      mid.title = mid.textContent;
-      if (it.get) UI.readouts.push({ el: val, get: it.get });
-    } else if (it.t === "cycle") {
-      const d = row("row", `<label></label><span class="clip"></span><button class="tog" type="button"></button>`);
-      d.querySelector("label").textContent = it.label;
-      const mid = d.querySelector(".clip"), btn = d.querySelector("button");
-      mid.id = it.midId;
-      btn.id = it.id;
-      btn.textContent = txt(it.text);
-      btn.addEventListener("click", () => {
-        it.on();
-        btn.textContent = txt(it.text);
-        btn.blur();
-      });
-    } else if (it.t === "buttons") {
-      const d = row("btns", "");
-      for (const b of it.items) {
-        const el = document.createElement("button");
-        el.type = "button";
-        el.textContent = b.label;
-        el.addEventListener("click", () => {
-          b.on();
-          el.blur();
-        });
-        d.appendChild(el);
-      }
-    } else if (it.t === "drop") {
-      const d = row("dropzone", "");
-      d.textContent = it.label;
-      d.tabIndex = 0;
-      d.setAttribute("role", "button");
-      d.addEventListener("click", it.on);
-      d.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") it.on();
-      });
-    }
-  }
-  core.syncUI();
-}
 var VERSIONS = {};
 for (const make of VERSION_FACTORIES) {
   const v = make(core);
@@ -3225,7 +3866,7 @@ ORDER.forEach((id, i) => {
   const v = VERSIONS[id], b = document.createElement("button");
   b.type = "button";
   b.dataset.v = id;
-  b.title = `${v.label}  (key ${i + 1})`;
+  b.dataset.help = b.title = `${v.label} \u2014 key ${i + 1}. Switching keeps the audio running and remembers each version's settings, file and orientation.`;
   b.textContent = `[ ${v.id} :: ${v.tag} ]`;
   b.addEventListener("click", () => {
     setVersion(id);
@@ -3233,6 +3874,232 @@ ORDER.forEach((id, i) => {
   });
   $("vsel").appendChild(b);
 });
+var AUDIO_UI = [
+  {
+    t: "info",
+    label: "engine",
+    mid: () => engine.running ? "live synthesis \xB7 running" : "live synthesis \xB7 stopped",
+    help: "Every sound is synthesized live in the browser with the Web Audio API: sine sub-bass with a pitch drop, filtered white / sample-and-hold noise clicks, FM drones hard-panned L/R, resonant noise. No audio file is used, unless you drop your own samples below."
+  },
+  {
+    t: "range",
+    key: "bpm",
+    label: "bpm",
+    min: 0,
+    max: 500,
+    step: 1,
+    dec: 0,
+    help: "Tempo of the sequencer (16th-note grid, ratchets down to 1/128). 0 freezes the sequencer: only the drones keep sounding."
+  },
+  {
+    t: "range",
+    key: "master",
+    label: "master",
+    min: 0,
+    max: 1,
+    step: 0.01,
+    dec: 2,
+    on: () => engine.setVolume(P.master),
+    help: "Output volume (a limiter at -3 dB catches the peaks)."
+  },
+  { t: "sub", label: "samples" },
+  {
+    t: "drop",
+    title: () => "DROP AUDIO SAMPLES",
+    sub: () => "wav \xB7 mp3 \xB7 ogg \xB7 flac \xB7 m4a \u2014 first 3 s kept, 4 max \u2014 or click",
+    on: () => core.pickFiles(AUDIO_ACCEPT, addSamples),
+    files: (f) => addSamples(f),
+    help: "Your own sounds join the engine: cut into stuttered grains inside the bursts (/seq), replacing some clicks (/trig), and played on impacts. Each file is reduced to its first 3 seconds, mono, normalized. You can also drop audio anywhere on the screen."
+  },
+  { t: "list", rows: () => engine.samples.map((s) => `${s.name}  ${s.dur.toFixed(2)}s${s.trimmed ? " (cut to 3 s)" : ""}`), remove: (i) => engine.removeSample(i), empty: "no sample \u2014 100 % synthesis" },
+  {
+    t: "range",
+    key: "sampleMix",
+    label: "sample mix",
+    min: 0,
+    max: 1,
+    step: 0.01,
+    dec: 2,
+    on: () => engine.setMix(),
+    help: "Crossfade between the synthesis and your samples. 0 = pure synthesis \xB7 0.5 = both at full level, samples replace half the clicks and burst voices \xB7 1 = only the samples (silence if none is loaded). The visuals keep reacting either way."
+  }
+];
+var fxOn = () => engine.setFX();
+var FX_UI = [
+  {
+    t: "matrix",
+    obj: P.fx,
+    on: fxOn,
+    cols: [["rev", "REVERB"], ["del", "DELAY"]],
+    help: "Send matrix: which tracks feed the reverb and the delay. ON = the track is sent to that effect.",
+    rows: [
+      ["sub", "sub bass", "The sine sub-bass hits (40\u201370 Hz)."],
+      ["click", "clicks", "Filtered white-noise clicks, pops and high bleeps, single hits and bursts."],
+      ["noise", "noise / S&H", "Sample-and-hold and crackle noise bursts (digital grit)."],
+      ["fm", "FM drones", "The two FM voices: metallic grains hard-panned L/R and the low drone."],
+      ["air", "metallic air", "Noise through narrow resonators: the metallic breath under everything."],
+      ["smp", "samples", "Your dropped audio samples."]
+    ]
+  },
+  { t: "range", key: "dry", label: "dry", min: 0, max: 1, step: 0.01, dec: 2, on: fxOn, help: "Level of the direct (unprocessed) sound of every track. 0 = only the effect returns." },
+  { t: "sub", label: "reverb" },
+  { t: "range", key: "revWet", label: "reverb wet", min: 0, max: 1, step: 0.01, dec: 2, on: fxOn, help: "Return level of the reverb (only tracks switched ON in the matrix feed it)." },
+  { t: "range", key: "revSize", label: "reverb size", min: 0.2, max: 8, step: 0.1, dec: 1, unit: "s", on: fxOn, help: "Length of the reverb tail in seconds (small room \u2192 huge hall)." },
+  { t: "sub", label: "delay" },
+  { t: "range", key: "delWet", label: "delay wet", min: 0, max: 1, step: 0.01, dec: 2, on: fxOn, help: "Return level of the stereo ping-pong delay." },
+  { t: "range", key: "delTime", label: "delay time", min: 10, max: 1500, step: 1, dec: 0, unit: "ms", on: fxOn, help: "Time between echoes. Tip: 60000 / bpm / 4 = one 16th note (\u2248107 ms at 140 bpm)." },
+  { t: "range", key: "delFb", label: "feedback", min: 0, max: 0.92, step: 0.01, dec: 2, on: fxOn, help: "How many echoes: 0 = a single repeat, 0.9 = long, darkening trails." }
+];
+var STRUCTURE_UI = [
+  {
+    t: "select",
+    label: "section",
+    key: "section",
+    options: ["auto", "pulse", "fracture", "stream", "void"],
+    on: () => engine.lockSection(),
+    help: "Structure of the music. pulse = regular sub hits and clicks \xB7 fracture = sparse hits, tense silences, many bursts \xB7 stream = continuous 1/32 data stream \xB7 void = near silence ending on an impact. auto = the engine moves between them by itself. A choice starts on the next bar."
+  },
+  {
+    t: "info",
+    label: "now playing",
+    mid: () => engine.sectionName ? engine.sectionName + (P.section === "auto" ? "" : " (locked)") : "\u2014",
+    get: () => "bar " + engine.bar,
+    help: "Section currently playing and bar counter."
+  }
+];
+var CAMERA_UI = [
+  {
+    t: "toggle",
+    key: "camCut",
+    label: "Cam Cut Auto",
+    hint: "hard cuts",
+    help: "Hard camera cuts to a new framing on impacts and section changes. Off = the camera only orbits. CUT NOW / key C cut by hand."
+  },
+  {
+    t: "range",
+    key: "orbit",
+    label: "orbit speed",
+    min: 0,
+    max: 4,
+    step: 0.05,
+    dec: 2,
+    help: "Speed of the slow camera orbit around the subject (0 = still camera)."
+  },
+  {
+    t: "range",
+    key: "spin",
+    label: "subject spin",
+    min: 0,
+    max: 4,
+    step: 0.05,
+    dec: 2,
+    help: "Speed at which the subject itself turns on its vertical axis (0 = no spin)."
+  },
+  { t: "buttons", items: [
+    { label: "CUT NOW", on: () => active && active.cut(), help: "Jump to a new camera framing (key C)." },
+    { label: "RESET VIEW", on: () => Object.assign(nav, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }), help: "Forget the mouse navigation (also: double-click on the 3D view)." }
+  ] },
+  { t: "note", text: "mouse on the 3D view: left drag = orbit \xB7 wheel = zoom \xB7 right drag (or shift+drag) = pan \xB7 double-click = reset" },
+  { t: "sub", label: "orientation of the source" },
+  {
+    t: "range",
+    key: "rotStep",
+    label: "rotation step",
+    min: 1,
+    max: 180,
+    step: 1,
+    dec: 0,
+    unit: "\xB0",
+    on: () => syncUI(),
+    help: "Angle added by each rotation button below (key O = X+, Shift+O = X\u2212). Works on any source: procedural, generated or loaded."
+  },
+  { t: "buttons", items: ["x", "y", "z"].flatMap((a) => [-1, 1].map((s) => ({
+    label: () => `${a.toUpperCase()}${s < 0 ? "\u2212" : "+"}${P.rotStep}\xB0`,
+    on: () => rotate(a, s),
+    help: `Rotate the source around the world ${a.toUpperCase()} axis by ${s < 0 ? "minus " : ""}the rotation step.`
+  }))) },
+  { t: "buttons", items: [{ label: "RESET ORIENTATION", on: () => {
+    if (active) active.resetOrient();
+    note("/orient  reset");
+  }, help: "Back to the source's original orientation." }] }
+];
+var LOOK_UI = [
+  {
+    t: "range",
+    key: "glitch",
+    label: "glitchIntensity",
+    min: 0,
+    max: 1,
+    step: 0.01,
+    dec: 2,
+    help: "Global strength of the reactions to the sound: particle kicks, block glitch, RGB split, quantise, slicing depth, overlay shake."
+  },
+  { t: "toggle", key: "mono", label: "Monochrome", hint: "all greys", help: "Turns every colour to grey (the surgical red too, unless keep the red is on)." },
+  { t: "toggle", key: "keepRed", label: "keep the red", hint: "#ff1a1a", help: "Protects the surgical red (#ff1a1a): it stays red in Monochrome and in the black / white inversion. Off = the red is greyed / inverted like everything else." },
+  { t: "toggle", key: "invCh", label: "invCh", hint: "black / white", help: "Permanent negative: white background, black geometry; the red stays red. Key I." },
+  { t: "toggle", key: "strobe", label: "strobe", hint: "1\u20133 frame flash", help: "Flashes of 1 to 3 inverted frames on strong impacts. Turn off if flashing images bother you." }
+];
+var OSC_UI = [
+  {
+    t: "html",
+    cls: "row",
+    html: '<label>OSC RcvMsg</label><span class="ledw"><i id="led2" class="led"></i><span id="lastAddr2">\u2014</span></span><span class="val" id="oscCount2">0</span>',
+    help: "Flashes on every event of the internal sequencer: white = /trig (hits), pink = /seq (burst grains), dim red = drone grains. These messages are generated by the audio engine itself (simulated OSC) and sent to the visuals with sample-accurate timing; nothing is received from the network."
+  },
+  { t: "info", label: "counts", mid: () => `/trig ${OSC.n["/trig"]} \xB7 /seq ${OSC.n["/seq"]} \xB7 /sec ${OSC.n["/sec"]}`, help: "Events dispatched since load, per address." },
+  { t: "html", html: '<pre id="log"></pre>', help: "Last messages: address, type tags, intensity, frequency, duration, channel L/C/R, position in the burst, ! = accent impact." },
+  { t: "buttons", items: [{ label: "SEND /trig", on: () => engine.forceTrig(), help: "Fire an impact by hand (key Space)." }] }
+];
+staticUI = [
+  render($("secAudio"), AUDIO_UI, P),
+  render($("secStruct"), STRUCTURE_UI, P),
+  render($("secFx"), FX_UI, P),
+  render($("secCam"), CAMERA_UI, P),
+  render($("secLook"), LOOK_UI, P),
+  render($("secOsc"), OSC_UI, P)
+];
+function loadUI(v) {
+  const other = ORDER.filter((id) => id !== v.id).map((id) => `${id}: ${VERSIONS[id].load.formats}`).join(" \xB7 ");
+  return [
+    {
+      t: "info",
+      label: "source",
+      mid: () => v.info().name,
+      get: () => fmtK(v.info().count),
+      help: `What ${v.id} is drawing now, and its number of ${v.load.unit}.`
+    },
+    {
+      t: "drop",
+      title: () => `DROP A 3D FILE \u2014 ${v.id}`,
+      sub: () => `${v.load.formats} \u2014 or click to browse`,
+      on: () => core.pickFiles(v.load.accept, routeFiles),
+      files: (f) => routeFiles(f),
+      help: `${v.id} reads ${v.load.formats}. You can also drop anywhere on the screen. A file meant for another version (${other}) switches to it automatically.`
+    },
+    { t: "buttons", items: [{ label: `DEFAULT: ${v.load.defaultLabel}`, on: () => v.reset(), help: "Forget the loaded file and go back to the built-in subject." }] }
+  ];
+}
+function buildVersionUI(v) {
+  versionUI = [
+    render($("secLayers"), [{
+      t: "layers",
+      obj: v.params.layers,
+      items: v.ui.layers,
+      help: "Show or hide each element of the scene. SOLO keeps only that element."
+    }], v.params),
+    render($("secLoad"), loadUI(v), v.params),
+    render($("secSource"), v.ui.source, v.params),
+    render($("secAlgo"), v.ui.algo, v.params)
+  ];
+  $("hLayers").textContent = `LAYERS \u2014 ${v.id}`;
+  $("hSource").textContent = `3D SOURCE \u2014 ${v.id}`;
+  $("hAlgo").textContent = `ALGORITHM \u2014 ${v.id} :: ${v.tag}`;
+}
+function rotate(axis, sign) {
+  if (!active) return;
+  active.orient(axis, sign * P.rotStep);
+  note(`/orient  ${axis.toUpperCase()}${sign < 0 ? "-" : "+"}${P.rotStep}\xB0`);
+}
 function setVersion(id) {
   const v = VERSIONS[id];
   if (!v || v === active) return;
@@ -3244,31 +4111,52 @@ function setVersion(id) {
   resize();
   for (const b of $("vsel").children) b.setAttribute("aria-pressed", b.dataset.v === id);
   $("capVer").textContent = v.label;
-  $("vKeys").textContent = v.keys || "";
+  $("vKeys").textContent = v.keys ? v.keys + " \xB7 " : "";
   note(`/ver   ${v.label}`);
+  syncUI();
   try {
     localStorage.setItem("ryo_syn.version", id);
   } catch (e) {
   }
   try {
-    if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
+    if (location.hash.slice(1) !== id) history.replaceState(null, "", location.pathname + location.search + "#" + id);
   } catch (e) {
   }
 }
+for (const h of document.querySelectorAll(".sec")) {
+  h.dataset.help = h.title = "Click to fold / unfold this section.";
+  h.addEventListener("click", () => h.parentElement.classList.toggle("closed"));
+}
+$("tbTitle").addEventListener("click", () => {
+  const f = $("params").classList.toggle("folded");
+  $("tbFold").textContent = f ? "[+]" : "[\u2013]";
+});
+var HELP_IDLE = $("help").textContent;
+$("params").addEventListener("mouseover", (e) => {
+  const r = e.target.closest("[data-help]");
+  $("help").textContent = r ? r.dataset.help : HELP_IDLE;
+});
+$("params").addEventListener("mouseleave", () => {
+  $("help").textContent = HELP_IDLE;
+});
+$("params").addEventListener("focusin", (e) => {
+  const r = e.target.closest("[data-help]");
+  if (r) $("help").textContent = r.dataset.help;
+});
 Bus.on("trig", (e) => {
-  UI.osc("/trig", e);
+  OSC.msg("/trig", e);
   if (active) active.onTrig(e);
 });
 Bus.on("seq", (e) => {
-  UI.osc("/seq", e);
+  OSC.msg("/seq", e);
   if (active) active.onSeq(e);
 });
 Bus.on("drone", (e) => {
-  UI.led("drone");
+  OSC.led("drone");
   if (active && active.onDrone) active.onDrone(e);
 });
 Bus.on("section", (e) => {
-  UI.osc("/sec", e);
+  OSC.msg("/sec", e);
   if (active && active.onSection) active.onSection(e);
 });
 var startBtn = $("start");
@@ -3289,11 +4177,27 @@ async function toggleEngine() {
   } catch (err) {
     note("! audio: " + (err && err.message || err));
   }
+  syncUI();
 }
 startBtn.addEventListener("click", toggleEngine);
+$("trigBtn").addEventListener("click", (e) => {
+  engine.forceTrig();
+  e.currentTarget.blur();
+});
 hint.addEventListener("click", () => {
   if (!engine.running) toggleEngine();
 });
+async function addSamples(files) {
+  for (const f of files) {
+    try {
+      const s = await engine.addSample(f);
+      note(`/smp  ${s.name} ${s.dur.toFixed(2)}s${s.trimmed ? " (first 3 s)" : ""}`);
+    } catch (err) {
+      note("! sample: " + (err && err.message || err));
+    }
+  }
+  syncUI();
+}
 addEventListener("keydown", (e) => {
   if (e.target && e.target.tagName === "INPUT" && e.target.type !== "range") return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -3308,9 +4212,14 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (e.repeat) return;
-  if (k === "i") setTog("invCh", !P.invCh);
-  else if (k === "h") $("params").classList.toggle("hidden");
-  else if (/^[1-9]$/.test(k) && ORDER[+k - 1]) setVersion(ORDER[+k - 1]);
+  if (k === "i") {
+    P.invCh = !P.invCh;
+    syncUI();
+  } else if (k === "h") $("params").classList.toggle("hidden");
+  else if (k === "o") rotate("x", e.shiftKey ? -1 : 1);
+  else if (k === "c") {
+    if (active) active.cut();
+  } else if (/^[1-9]$/.test(k) && ORDER[+k - 1]) setVersion(ORDER[+k - 1]);
   else if (active && active.onKey) active.onKey(k);
 });
 addEventListener("keyup", (e) => {
@@ -3321,20 +4230,24 @@ addEventListener("blur", () => {
   keys.S = false;
 });
 function routeFiles(list) {
-  const files = [...list], exts = files.map((f) => extOf(f.name));
-  const reads = (v) => (v.accept || []).some((x) => exts.includes(x));
-  const target = reads(active) ? active : ORDER.map((id) => VERSIONS[id]).find(reads);
+  const files = [...list];
+  const audio2 = files.filter((f) => AUDIO_EXT.includes(extOf(f.name)) || /^audio\//.test(f.type));
+  if (audio2.length) addSamples(audio2);
+  const rest = files.filter((f) => !audio2.includes(f));
+  if (!rest.length) return;
+  const exts = rest.map((f) => extOf(f.name));
+  const reads3d = (v) => (v.accept || []).some((x) => exts.includes(x));
+  const target = reads3d(active) ? active : ORDER.map((id) => VERSIONS[id]).find(reads3d);
   if (!target) {
     note("! load: unsupported file");
-    dropUI("busy", "UNSUPPORTED FILE", ORDER.map((id) => `${id}: .${VERSIONS[id].accept.join(" .")}`).join("   \xB7   "));
-    setTimeout(() => dropUI(null), 2e3);
+    dropUI("busy", "UNSUPPORTED FILE", ORDER.map((id) => `${id}: ${VERSIONS[id].load.formats}`).join("   \xB7   ") + "   \xB7   audio: wav mp3 ogg flac m4a");
+    setTimeout(() => dropUI(null), 2400);
     return;
   }
   if (target !== active) setVersion(target.id);
-  target.onDrop(files);
+  target.onDrop(rest);
 }
 var hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
-var dragDepth = 0;
 addEventListener("dragenter", (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
@@ -3365,7 +4278,7 @@ function gitRaw(url) {
   return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : url;
 }
 async function loadFromURL(input) {
-  const url = gitRaw(input.trim());
+  const url = gitRaw(String(input || "").trim());
   if (!url) return;
   const name = decodeURIComponent(new URL(url, location.href).pathname.split("/").pop() || "model");
   note(`/load  ${name}  \u2190 url`);
@@ -3382,12 +4295,47 @@ async function loadFromURL(input) {
     setTimeout(() => dropUI(null), 3200);
   }
 }
-$("srcUrl").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    loadFromURL(e.target.value);
-    e.target.blur();
-  }
-});
+var nav = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 };
+core.nav = nav;
+{
+  const cv = $("c");
+  let drag = null;
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
+  cv.addEventListener("pointerdown", (e) => {
+    drag = { b: e.button, x: e.clientX, y: e.clientY };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) / innerHeight, dy = (e.clientY - drag.y) / innerHeight;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (drag.b === 2 || e.shiftKey) {
+      nav.panX += dx * 0.9;
+      nav.panY += dy * 0.9;
+    } else {
+      nav.yaw -= dx * 3.2;
+      nav.pitch = Math.max(-1.4, Math.min(1.4, nav.pitch + dy * 2.4));
+    }
+  });
+  const end = (e) => {
+    drag = null;
+    try {
+      cv.releasePointerCapture(e.pointerId);
+    } catch (err) {
+    }
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    nav.zoom = Math.max(0.08, Math.min(6, nav.zoom * Math.exp(e.deltaY * 12e-4)));
+  }, { passive: false });
+  cv.addEventListener("dblclick", () => {
+    Object.assign(nav, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 });
+    note("/cam  view reset");
+  });
+}
 function resize() {
   PR = Math.min(devicePixelRatio || 1, 2);
   const w = innerWidth, h = innerHeight, W = Math.floor(w * PR), H2 = Math.floor(h * PR);
@@ -3400,6 +4348,31 @@ addEventListener("resize", resize);
 var AV_LEAD = 1 / 60;
 var audio = { dt: 0, running: false, rms: 0, hasWave: false, waveL: engine.waveL, waveR: engine.waveR };
 var last = performance.now();
+var fpsAcc = 0;
+var fpsN = 0;
+function tickUI(dt) {
+  OSC.ledLvl *= Math.exp(-dt / 0.07);
+  const l = OSC.ledLvl;
+  for (const led of [$("led"), $("led2")]) {
+    led.style.background = l > 0.03 ? `rgba(${OSC.ledCol},${0.25 + 0.75 * l})` : "#2a1f24";
+    led.style.boxShadow = l > 0.05 ? `0 0 ${4 + 10 * l}px rgba(${OSC.ledCol},${l})` : "none";
+  }
+  fpsAcc += dt;
+  fpsN++;
+  if (fpsAcc > 0.4) {
+    $("fps").textContent = (fpsN / fpsAcc).toFixed(1);
+    fpsAcc = 0;
+    fpsN = 0;
+    for (const s of [...staticUI, ...versionUI]) for (const f of s.reads) f();
+  }
+  if (OSC.dirty) {
+    const n = OSC.n["/trig"] + OSC.n["/seq"] + OSC.n["/sec"];
+    $("log").textContent = OSC.lines.join("\n");
+    $("oscCount").textContent = $("oscCount2").textContent = n;
+    $("lastAddr").textContent = $("lastAddr2").textContent = OSC.last || "\u2014";
+    OSC.dirty = false;
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1e3));
@@ -3423,11 +4396,12 @@ function frame(now) {
   }
   final.u.tIn.value = rtOut.texture;
   final.u.uMono.value = P.mono ? 1 : 0;
+  final.u.uKeepRed.value = P.keepRed ? 1 : 0;
   final.u.uInvert.value = (P.invCh ? 1 : 0) ^ (invFrames > 0 ? 1 : 0);
   if (invFrames > 0) invFrames--;
   renderer.setRenderTarget(null);
   renderer.render(final.s, quadCam);
-  UI.tick(dt);
+  tickUI(dt);
 }
 var fromHash = () => {
   const h = location.hash.slice(1);
@@ -3445,10 +4419,7 @@ addEventListener("hashchange", () => {
   if (h) setVersion(h);
 });
 var qSrc = new URLSearchParams(location.search).get("src");
-if (qSrc) {
-  $("srcUrl").value = qSrc;
-  loadFromURL(qSrc);
-}
+if (qSrc) loadFromURL(qSrc);
 requestAnimationFrame(frame);
 window.ryo = { version: BUILD, engine, P, Bus, core, VERSIONS, setVersion, get active() {
   return active;

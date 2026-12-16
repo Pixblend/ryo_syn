@@ -1,6 +1,12 @@
 # ryo_syn
 
-**v2.0** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
+**v2.3** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
+
+## ▶ [Launch ryo_syn](https://pixblend.github.io/ryo_syn/)
+
+**https://pixblend.github.io/ryo_syn/** runs the app in the browser, straight from this repository. Add `#v2` to open the Gaussian-splat version, or `?src=<link to a 3D file>` to launch with a model.
+
+Every push to `main` republishes the page (`.github/workflows/pages.yml`). It needs a one-time setting: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 | Version | What it is |
 | --- | --- |
@@ -16,7 +22,7 @@ The engine keeps running when you switch versions (keys `1` / `2`, the selector 
 | From | How |
 | --- | --- |
 | **One file** | Download [`ryo_syn.html`](ryo_syn.html) from GitHub and double-click it. All modules are inlined and three.js loads from jsdelivr, so you don't need a server. |
-| **GitHub Pages** | Settings → Pages → *Deploy from a branch* → `main` / `(root)`. Then open `https://pixblend.github.io/ryo_syn/`. |
+| **GitHub Pages** | Open https://pixblend.github.io/ryo_syn/. It's deployed automatically by the workflow once Pages → Source is set to *GitHub Actions*. |
 | **Locally (dev)** | Run `npx serve .` (or `python3 -m http.server`) and open `index.html`. ES modules need a server for this one. |
 
 ### Launch with a 3D file from git
@@ -29,7 +35,6 @@ https://pixblend.github.io/ryo_syn/?src=https://github.com/Pixblend/ryo_syn/blob
 ```
 
 - `?src=` accepts a path inside the repo, a raw URL, or a `github.com/…/blob/…` link (converted to `raw.githubusercontent.com` automatically).
-- The same field exists in the panel as **load URL**: paste the link and press ⏎.
 - Files stored with Git LFS aren't served by `raw.githubusercontent.com`, so keep scans under 100 MB or link them from another CORS-enabled host.
 
 ## Loading your own files
@@ -41,7 +46,7 @@ You can drag and drop anywhere. A file goes to the version that reads it, and th
 | v1 | `.glb` (Draco OK, textures stripped), `.gltf` + `.bin`, `.obj`, `.ply` (mesh or cloud), `.stl`. Meshes are welded, normals rebuilt, and the result is normalised. |
 | v2 | `.splat` (antimatter15 32-byte layout), `.ply` 3DGS (`scale_*`, `rot_*`, `f_dc_*`, `opacity`), or a plain `.ply` point cloud turned into isotropic splats. Bounds are normalised robustly and background floaters culled, with a cap of 500k splats. |
 
-`ROT X 90°` (key `O`) reorients a loaded file. 3DGS scenes are y-down, so they're rotated 180° by default.
+Rotate any source with **CAMERA & ORIENTATION** (X / Y / Z ± a configurable step). Z-up meshes and y-down 3DGS scenes are turned upright automatically when they load.
 
 ## Architecture
 
@@ -71,6 +76,37 @@ It gets a selector button, the key `3` and the `#v3` URL.
 
 **v2 renderer details.** Each instanced camera-facing quad reads its splat from float textures (`texelFetch`). The shader builds the 3D covariance Σ = R S Sᵀ Rᵀ and bends it with the audio uniforms (`uStretch`, `uPoint`, `uSlicePhase`), projects it with EWA (J W Σ Wᵀ Jᵀ), and shades a `exp(-0.5·dot(p,p))` gaussian with premultiplied alpha. Splats are sorted back to front by a 16-bit counting sort running in a Web Worker.
 
+## Panel
+
+Hover any parameter and the help bar at the bottom of the panel explains what it does. Sections with a red edge belong to the selected version and are rebuilt when you switch.
+
+| Section | Contents |
+| --- | --- |
+| Header | `INITIALIZE ENGINE`, version selector, `OSC / AUDIO SYNC` LED, FPS |
+| **AUDIO** | `bpm` (0–500; 0 freezes the sequencer), `master`, audio samples, `sample mix` (crossfade: 0 = synthesis, 1 = samples only, silent without samples) |
+| **FX — REVERB / DELAY** | Send matrix: tracks (sub, clicks, noise/S&H, FM drones, metallic air, samples) × reverb / delay on/off. Also dry level, reverb wet and size, ping-pong delay wet, time and feedback. |
+| **STRUCTURE** | section: auto · pulse · fracture · stream · void (starts on the next bar) |
+| **LAYERS** | Show / hide / SOLO each element. v1: mesh, points, envelope, plexus, slit-scan fx (SOLO = permanent full-frame slit-scan). v2: splats, overlay. |
+| **3D LOAD** | The same drop box for every version, current source and its count, back to the default subject |
+| **3D SOURCE** | What is drawn from the source. v1: render mode, deform, points shown, contour lines, envelope points. v2: splat scale, splats shown, overlay lines. |
+| **ALGORITHM** | The version's own algorithms. v1: plexus P / L, slit-scan 2D. v2: anisotropy stretch, contraction, slicing. |
+| **CAMERA & ORIENTATION** | Auto cuts, orbit speed, subject spin, cut now, reset view, X / Y / Z rotation of any source by a configurable step. Mouse on the 3D view: left drag orbits, the wheel zooms, right drag pans, double-click resets. |
+| **LOOK** | glitchIntensity, Monochrome, keep the red, invCh, strobe |
+| **OSC** | LED, per-address counts, message log, `SEND /trig` |
+
+### Sound
+
+Everything is synthesized live with the Web Audio API: sine sub with a pitch drop, filtered-noise clicks, hard-panned FM grains, an FM drone and resonant air. There are no audio files.
+
+The `/trig`, `/seq` and `/sec` messages are generated by the internal sequencer (simulated OSC). Each one is dispatched to the visuals at the moment its sound is heard; nothing is received from the network.
+
+**Samples.** You can drop up to 4 audio files (`.wav .mp3 .ogg .flac .m4a`). Each is cut to its first 3 s, mixed to mono and normalized. The engine then uses them in three ways:
+- stuttered grains inside the bursts;
+- replacements for some of the clicks;
+- hits on impacts.
+
+`sample mix` sets how often this happens.
+
 ## Controls
 
 | Key | Action |
@@ -82,6 +118,6 @@ It gets a selector button, the key `3` and the `#v3` URL.
 | `C` | Camera cut |
 | `H` | Hide the panel |
 | `M` | Render mode (v1 only) |
-| `O` | Rotate the loaded file |
+| `O` / `Shift+O` | Rotate the source by ± the rotation step on X |
 
 Global controls are `bpm`, `master`, `glitchIntensity`, `Monochrome`, `invCh`, `strobe` and `Cam Cut Auto`. Each version adds its own controls below them.
