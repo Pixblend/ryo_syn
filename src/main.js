@@ -7,7 +7,7 @@ import { AudioEngine } from './audio.js';
 import { fullscreenPass, quadCam } from './shared.js';
 import { VERSION_FACTORIES } from './versions/index.js';
 
-const BUILD = '3.0';
+const BUILD = '3.1';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const AUDIO_EXT = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aif', 'aiff', 'opus', 'webm'];
 const AUDIO_ACCEPT = AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*';
