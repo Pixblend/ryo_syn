@@ -2,6 +2,12 @@
 
 **v2.3** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
 
+## ▶ [Launch ryo_syn](https://pixblend.github.io/ryo_syn/)
+
+**https://pixblend.github.io/ryo_syn/** runs the app in the browser, straight from this repository. Add `#v2` to open the Gaussian-splat version, or `?src=<link to a 3D file>` to launch with a model.
+
+Every push to `main` republishes the page (`.github/workflows/pages.yml`). It needs a one-time setting: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 | Version | What it is |
 | --- | --- |
 | **`v1 :: syn_mesh_plexus`** | The original scene, kept as-is. A procedural or loaded sculpture with noise displacement, contour slices and a point scan, a convex-hull envelope with red tension edges, the plexus P / L, and a 2D slit-scan with spectral stretch. |
@@ -16,7 +22,7 @@ The engine keeps running when you switch versions (keys `1` / `2`, the selector 
 | From | How |
 | --- | --- |
 | **One file** | Download [`ryo_syn.html`](ryo_syn.html) from GitHub and double-click it. All modules are inlined and three.js loads from jsdelivr, so you don't need a server. |
-| **GitHub Pages** | Settings → Pages → *Deploy from a branch* → `main` / `(root)`. Then open `https://pixblend.github.io/ryo_syn/`. |
+| **GitHub Pages** | Open https://pixblend.github.io/ryo_syn/. It's deployed automatically by the workflow once Pages → Source is set to *GitHub Actions*. |
 | **Locally (dev)** | Run `npx serve .` (or `python3 -m http.server`) and open `index.html`. ES modules need a server for this one. |
 
 ### Launch with a 3D file from git
