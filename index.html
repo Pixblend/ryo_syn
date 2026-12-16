@@ -31,92 +31,97 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #cap{position:fixed;left:12px;bottom:10px;color:#5d5d5d;font-size:10px;z-index:5;pointer-events:none}
 #cap span{color:#8c8c8c}
 </style>
-<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 switch between v1 :: syn_mesh and v2 :: ryo_3dgs · drop a 3D file anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
+<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 switch between v1 :: syn_mesh and v2 :: ryo_3dgs · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
 <div id="cap"><span>ryo_syn <i id="build" style="font-style:normal"></i></span> — <span id="capVer"></span> — audiovisual study after Ryoichi Kurokawa · three.js r170 / web audio</div>
 
 <style>
-#params{position:fixed;top:12px;right:12px;width:292px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;background:rgba(24,24,27,.76);border:1px solid rgba(255,255,255,.13);box-shadow:0 0 0 1px rgba(0,0,0,.6);user-select:none;z-index:10;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);scrollbar-width:thin;scrollbar-color:#444 transparent}
+#params{position:fixed;top:12px;right:12px;width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;background:rgba(24,24,27,.78);border:1px solid rgba(255,255,255,.13);box-shadow:0 0 0 1px rgba(0,0,0,.6);user-select:none;z-index:10;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);scrollbar-width:thin;scrollbar-color:#444 transparent}
 #params.hidden{display:none}
-.tb-title{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:linear-gradient(#3b3b40,#26262a);color:#fff;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.1)}
+.tb-title{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:linear-gradient(#3b3b40,#26262a);color:#fff;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.1)}
 .tb-title span:last-child{color:#999}
 #params.folded .tb-body{display:none}
-.tb-body{padding:0 0 6px}
-.hdr{position:sticky;top:23px;z-index:1;background:rgba(20,20,23,.97);border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:3px}
+.hdr{position:sticky;top:23px;z-index:2;background:rgba(20,20,23,.97);border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:3px}
 #start{display:block;width:calc(100% - 16px);margin:8px 8px 6px;padding:8px 0;font:inherit;font-size:11px;letter-spacing:.08em;color:#fff;background:#0c0c0d;border:1px solid var(--red);cursor:pointer}
 #start:hover{background:#1a0a0a}
 #start.on{border-color:#4a4a4a;color:#bdbdbd}
 #start.on::before{content:"\25A0  ";color:var(--red)}
 #vsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:0 8px 6px}
-#vsel button{padding:6px 2px;font:inherit;font-size:10.5px;color:#a8a8a8;background:#101012;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#vsel button:hover{border-color:#aaa;color:#fff}
-#vsel button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
-#start:focus-visible,.tog:focus-visible,#vsel button:focus-visible,#params input:focus-visible,.btns button:focus-visible,.dropzone:focus-visible{outline:1px solid #fff;outline-offset:1px}
-.row{display:grid;grid-template-columns:124px minmax(0,1fr) 46px;align-items:center;gap:6px;padding:1px 8px;min-height:21px}
-.row:hover{background:rgba(255,255,255,.035)}
-.row label{color:#c2c2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vsel button,.seg button{padding:6px 2px;font:inherit;font-size:10.5px;color:#a8a8a8;background:#101012;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vsel button:hover,.seg button:hover{border-color:#aaa;color:#fff}
+#vsel button[aria-pressed=true],.seg button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
+.sec{display:flex;justify-content:space-between;padding:7px 8px 4px;margin-top:2px;color:#d0d4da;letter-spacing:.06em;border-top:1px solid rgba(255,255,255,.1);cursor:pointer;background:rgba(255,255,255,.03)}
+.sec::after{content:"–";color:#777}
+.box.closed .sec::after{content:"+"}
+.box.closed .body{display:none}
+.box.ver .sec{box-shadow:inset 2px 0 0 var(--red)}
+.body{padding:2px 0 5px}
+.sub{padding:6px 8px 1px;color:#7c8794;font-size:10px}
+.row{display:grid;grid-template-columns:118px minmax(0,1fr) 48px;align-items:center;gap:6px;padding:1px 8px;min-height:21px}
+.row:hover,.block:hover{background:rgba(255,255,255,.04)}
+.row label,.block label{color:#c2c2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.block{padding:2px 8px 3px}
+.block label{display:block;margin-bottom:3px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px}
+.seg button{padding:4px 1px;font-size:10px}
 .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad{padding:2px 8px}
 .clip{color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sep{padding:7px 8px 2px;color:#7c8794;border-top:1px solid rgba(255,255,255,.06);margin-top:4px}
-#vparams .sep:first-child{border-top:1px solid rgba(255,26,26,.35)}
 #params input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:ew-resize}
 #params input[type=range]::-webkit-slider-runnable-track{height:2px;background:#5a5a5f}
 #params input[type=range]::-moz-range-track{height:2px;background:#5a5a5f}
 #params input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:7px;height:12px;margin-top:-5px;background:#e9e9e9;border:0;border-radius:0}
 #params input[type=range]::-moz-range-thumb{width:7px;height:12px;background:#e9e9e9;border:0;border-radius:0}
-.tog{justify-self:end;width:46px;padding:2px 0;font:inherit;font-size:10px;color:#9a9a9a;background:#111;border:1px solid #444;cursor:pointer}
+.txt{grid-column:2 / 4;width:100%;padding:3px 5px;font:inherit;font-size:11px;color:#ddd;background:#0c0c0d;border:1px solid #444;outline:0}
+.txt:focus{border-color:#bbb}
+.tog{justify-self:end;width:48px;padding:2px 0;font:inherit;font-size:10px;color:#9a9a9a;background:#111;border:1px solid #444;cursor:pointer}
 .tog[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec}
-#invCh[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:4px 8px 2px}
-.btns button{padding:4px 0;font:inherit;font-size:10px;color:#cfcfcf;background:#111;border:1px solid #444;cursor:pointer}
+.tog.red[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;padding:3px 8px}
+.btns button{padding:4px 0;font:inherit;font-size:10px;color:#cfcfcf;background:#111;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden}
 .btns button:hover{border-color:#bbb;color:#fff}
-.dropzone{margin:4px 8px 2px;padding:9px 6px;text-align:center;color:#9a9a9a;border:1px dashed #666;cursor:pointer;font-size:10px}
-.dropzone:hover{border-color:#ddd;color:#fff}
+.dropzone{margin:4px 8px;padding:9px 6px;text-align:center;color:#8d8d8d;border:1px dashed #666;cursor:pointer;font-size:10px}
+.dropzone b{display:block;color:#e8e8e8;font-weight:400;letter-spacing:.06em;margin-bottom:2px}
+.dropzone:hover,.dropzone.hot{border-color:#ddd;color:#fff;background:rgba(255,255,255,.04)}
+.list .li{display:grid;grid-template-columns:minmax(0,1fr) 22px;gap:4px;align-items:center;padding:1px 8px}
+.list .li button{font:inherit;color:#aaa;background:#111;border:1px solid #444;cursor:pointer;padding:0}
+.list .li button:hover{color:#fff;border-color:var(--red)}
+#start:focus-visible,.tog:focus-visible,#vsel button:focus-visible,.seg button:focus-visible,#params input:focus-visible,.btns button:focus-visible,.dropzone:focus-visible{outline:1px solid #fff;outline-offset:1px}
 .ledw{display:flex;align-items:center;gap:7px;color:#777;white-space:nowrap;overflow:hidden}
-#led{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:#2a1f24}
+.led{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:#2a1f24}
 #log{margin:2px 8px 0;padding:4px 6px;height:76px;overflow:hidden;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.06);color:#9b9b9b;font:10px/1.4 var(--mono);white-space:pre}
-#srcUrl{width:100%;padding:3px 5px;font:inherit;font-size:16px;transform:scale(.69);transform-origin:left center;width:145%;color:#ddd;background:#0c0c0d;border:1px solid #444;outline:0}
-#srcUrl:focus{border-color:#bbb}
-.keys{padding:6px 8px 0;color:#6f6f6f;font-size:10px;line-height:1.5}
+#help{position:sticky;bottom:0;z-index:2;min-height:44px;padding:6px 8px;color:#cfcfcf;background:rgba(14,14,16,.97);border-top:1px solid rgba(255,26,26,.45);font-size:10.5px;line-height:1.45}
+.keys{padding:6px 8px 4px;color:#6f6f6f;font-size:10px;line-height:1.5}
 .keys b{color:#bdbdbd;font-weight:400}
 #drop{position:fixed;inset:14px;display:none;align-items:center;justify-content:center;text-align:center;border:1px dashed rgba(255,255,255,.55);background:rgba(0,0,0,.6);color:#9a9a9a;z-index:20;pointer-events:none;font:11px/1.6 var(--mono)}
 #drop.on{display:flex}
 #drop b{display:block;color:#fff;font-weight:400;font-size:13px;letter-spacing:.08em;margin-bottom:8px}
 #drop.busy{border-color:var(--red)}
-@media (max-width:600px){#params{width:250px;top:8px;right:8px}.row{grid-template-columns:96px minmax(0,1fr) 42px}#cap{display:none}#hint{bottom:5vh;white-space:normal;width:86vw}}
+@media (max-width:600px){#params{width:260px;top:8px;right:8px}.row{grid-template-columns:96px minmax(0,1fr) 42px}#cap{display:none}#hint{bottom:5vh;white-space:normal;width:86vw}}
 </style>
 <div id="params">
   <div class="tb-title" id="tbTitle"><span>ryo_syn :: params</span><span id="tbFold">[–]</span></div>
   <div class="tb-body">
     <div class="hdr">
-      <button id="start" type="button">INITIALIZE ENGINE</button>
+      <button id="start" type="button" data-help="Starts the generative audio engine (browsers need a click before any sound). The visuals run without it; with it, every sound drives them." title="Starts the generative audio engine">INITIALIZE ENGINE</button>
       <div id="vsel" role="group" aria-label="Visual version"></div>
-      <div class="row"><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led"></i><span id="lastAddr">—</span></span><span class="val" id="oscCount">0</span></div>
-      <div class="row"><label>FPS</label><span></span><span class="val" id="fps">--</span></div>
-      <div class="row"><label>section</label><span id="secName" class="clip">—</span><span class="val" id="barNum">0</span></div>
+      <div class="row" data-help="OSC / AUDIO SYNC flashes on each sequencer event, in sync with the sound you hear. FPS = rendered frames per second."><label>OSC / AUDIO SYNC</label><span class="ledw"><i id="led" class="led"></i><span id="lastAddr">—</span></span><span class="val"><span id="oscCount">0</span></span></div>
+      <div class="row" data-help="Rendered frames per second."><label>FPS</label><span></span><span class="val" id="fps">--</span></div>
     </div>
-
-    <div class="sep">global</div>
-    <div class="row"><label for="bpm">bpm</label><input id="bpm" type="range" min="130" max="150" step="1"><span class="val" data-for="bpm"></span></div>
-    <div class="row"><label for="master">master</label><input id="master" type="range" min="0" max="1" step="0.01"><span class="val" data-for="master"></span></div>
-    <div class="row"><label for="glitch">glitchIntensity</label><input id="glitch" type="range" min="0" max="1" step="0.01"><span class="val" data-for="glitch"></span></div>
-    <div class="row"><label>Monochrome</label><span class="dim">keeps the red</span><button class="tog" id="mono" type="button" aria-pressed="false">OFF</button></div>
-    <div class="row"><label>invCh</label><span class="dim">black / white</span><button class="tog" id="invCh" type="button" aria-pressed="false">OFF</button></div>
-    <div class="row"><label>strobe</label><span class="dim">1–3 frame flash</span><button class="tog" id="strobe" type="button" aria-pressed="true">ON</button></div>
-    <div class="row"><label>Cam Cut Auto</label><span class="dim">hard cuts</span><button class="tog" id="camCut" type="button" aria-pressed="true">ON</button></div>
-
-    <div class="row"><label for="srcUrl">load URL</label><input id="srcUrl" type="text" spellcheck="false" placeholder="github …/scan.glb ⏎" style="grid-column:2 / 4"></div>
-
-    <div id="vparams"></div>
-
-    <div class="sep">osc log</div>
-    <pre id="log"></pre>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert<br><b>1</b> / <b>2</b> switch version · <b>C</b> camera cut · <b>H</b> hide panel<br><span id="vKeys"></span> · drop a 3D file anywhere</div>
+    <div class="box"><div class="sec">AUDIO</div><div class="body" id="secAudio"></div></div>
+    <div class="box ver"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
+    <div class="box ver"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
+    <div class="box ver"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
+    <div class="box"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
+    <div class="box"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
+    <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div id="help">Hover any parameter to see what it does. Sections with a red edge belong to the selected version.</div>
   </div>
 </div>
 <input type="file" id="fileIn" multiple hidden>
 
-<div id="drop"><div><b id="dropMsg">DROP A 3D FILE</b><span id="dropSub">v1 :: syn_mesh — .glb · .gltf (+.bin) · .obj · .ply · .stl<br>v2 :: ryo_3dgs — .splat · .ply (3D gaussian splats)</span></div></div>
+<div id="drop"><div><b id="dropMsg">DROP A FILE</b><span id="dropSub">3D → v1 :: syn_mesh (.glb · .gltf · .obj · .ply · .stl) or v2 :: ryo_3dgs (.splat · .ply)<br>audio (.wav · .mp3 · .ogg · .flac · .m4a) → samples, first 3 s</span></div></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>

@@ -15,31 +15,41 @@ import { SPLAT_EXT, SPLAT_ACCEPT, TW, loadSplatFiles, prepareSplats } from '../l
 
 const GEN_NAME = 'generated: mineral bust';
 
+const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+
 export function createV2(core) {
-  const VP = { stretch: 1, splatScale: 1, sliceFreq: 9, sliceDepth: .05, overlay: true };
-  const keep = { raw: null, rot: 0, name: GEN_NAME, packed: null, gen: null };   // survives dispose()
+  const VP = { stretch: 1, splatScale: 1, density: 1, lines: 150, contract: .94, sliceFreq: 9, sliceDepth: .05 };
+  const keep = { raw: null, name: GEN_NAME, packed: null, gen: null, q: new THREE.Quaternion() };   // survives dispose()
   let S = null, loading = false;
   const log = { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) };
   const mod = {
     id: 'v2', name: 'ryo_gaussian_splat', tag: 'ryo_3dgs', label: 'v2 :: ryo_gaussian_splat',
     params: VP, accept: SPLAT_EXT,
-    keys: 'O rotate splats',
-    ui: [
-      { t: 'sep', label: 'source  3D gaussian splats' },
-      { t: 'info', label: 'splats', midId: 'v2Name', mid: () => keep.name, id: 'v2Count', get: () => S ? fmtK(S.count()) : '—' },
-      { t: 'drop', label: 'drop a .splat / .ply here — or click to browse', on: () => core.pickFiles(SPLAT_ACCEPT, f => mod.onDrop(f)) },
-      { t: 'buttons', items: [
-        { label: 'ROT X 90°', on: () => S && S.rotate() },
-        { label: 'GENERATE', on: () => S && S.useGenerated() },
-      ] },
-      { t: 'sep', label: 'splat tensors' },
-      { t: 'range', key: 'stretch', label: 'Anisotropy Stretch', min: 0, max: 2, step: .01, dec: 2 },
-      { t: 'range', key: 'splatScale', label: 'Splat Scale', min: .2, max: 2.5, step: .01, dec: 2 },
-      { t: 'range', key: 'sliceFreq', label: 'Slice Frequency', min: 1, max: 40, step: .5, dec: 1 },
-      { t: 'range', key: 'sliceDepth', label: 'Slice Depth', min: 0, max: .2, step: .005, dec: 3 },
-      { t: 'toggle', key: 'overlay', label: 'ryo_ overlay', hint: '150 tension lines' },
-      { t: 'info', label: 'depth sort', midId: 'v2SortMode', mid: 'back → front', id: 'v2Sort', get: () => S ? S.sortInfo() : '—' },
-    ],
+    load: { formats: '.splat · .ply (3DGS or point cloud)', accept: SPLAT_ACCEPT, unit: 'splats', defaultLabel: 'GENERATE' },
+    keys: '',
+    ui: {
+      source: [
+        { t: 'range', key: 'splatScale', label: 'Splat Scale', min: .2, max: 2.5, step: .01, dec: 2,
+          help: 'Size multiplier of every gaussian (1 = as trained / generated). Small values turn the volume into a fine point cloud, large ones into a soft fog.' },
+        { t: 'range', key: 'density', label: 'splats shown', min: 0, max: 1, step: .01, dec: 2,
+          help: 'Fraction of the splats drawn (random subset). Lower it to thin the volume or to speed up heavy scenes.' },
+        { t: 'range', key: 'lines', label: 'overlay lines', min: 0, max: 150, step: 1, dec: 0,
+          help: 'Number of ryo_ tension lines drawn between the main clusters of splats (0 hides the overlay). The longest edges are red.' },
+      ],
+      algo: [
+        { t: 'range', key: 'stretch', label: 'Anisotropy Stretch', min: 0, max: 2, step: .01, dec: 2,
+          help: 'On /seq bursts (or while holding S), each gaussian is stretched along the world X or Z axis and thinned on the two others, in random horizontal bands: the sculpture turns into 3D spectral beams. 0 = off.' },
+        { t: 'range', key: 'contract', label: 'Contraction', min: 0, max: 1, step: .01, dec: 2,
+          help: 'On /trig impacts every gaussian shrinks instantly toward a point, then relaxes. 1 = collapse to a fine point cloud, 0 = off.' },
+        { t: 'range', key: 'sliceFreq', label: 'Slice Frequency', min: 1, max: 40, step: .5, dec: 1,
+          help: 'Number of slicing planes across the volume. Square waves on /seq bursts and accents, soft sine waves on drone grains; sliced slabs flip to a monochrome negative.' },
+        { t: 'range', key: 'sliceDepth', label: 'Slice Depth', min: 0, max: .2, step: .005, dec: 3,
+          help: 'How far the slabs push the splats along their own normal (scaled by glitchIntensity).' },
+        { t: 'info', label: 'depth sort', midId: 'v2SortMode', mid: 'back → front', id: 'v2Sort', get: () => S ? S.sortInfo() : '—',
+          help: 'Splats are re-sorted from far to near every frame (16-bit counting sort, in a Web Worker) so their transparency composites correctly.' },
+      ],
+    },
+    info: () => ({ name: keep.name, count: S ? S.count() : 0 }),
     init() { S = build(core, VP, keep); },
     update(t, a) { if (S) S.update(t, a); },
     render(r, target) { if (S) S.render(r, target); },
@@ -50,17 +60,25 @@ export function createV2(core) {
     onSection(e) { if (S) S.onSection(e); },
     onKey(k) { if (S) S.onKey(k); },
     cut() { if (S) S.cut(); },
+    orient(axis, deg) { keep.q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], deg * Math.PI / 180)); if (S) S.applyOrient(); },
+    resetOrient() { keep.q.identity(); if (S) S.applyOrient(); },
+    reset() {
+      Object.assign(keep, { raw: null, packed: null, name: GEN_NAME }); keep.q.identity();
+      if (S) { S.useGenerated(); S.applyOrient(); }
+      core.syncUI();
+    },
     async onDrop(files) {
       if (loading) return;
       loading = true;
       const t0 = performance.now();
       try {
         const r = await loadSplatFiles(files, log);
-        core.dropUI('busy', 'PACKING ' + r.name, 'rotation, robust normalisation, culling…');
+        core.dropUI('busy', 'PACKING ' + r.name, 'robust normalisation, culling…');
         await yieldUI();
-        const packed = prepareSplats(r.raw, r.rot, true);
-        Object.assign(keep, { raw: r.raw, rot: r.rot, name: r.name, packed });
-        if (S) S.setData(packed);
+        const packed = prepareSplats(r.raw, 0, true);
+        Object.assign(keep, { raw: r.raw, name: r.name, packed });
+        keep.q.setFromAxisAngle(AXES.x, -r.rot * Math.PI / 2);   // 3DGS / COLMAP scenes are y-down → 180°
+        if (S) { S.setData(packed); S.applyOrient(); }
         core.note(`/load  ok ${fmtK(packed.n)} splats (${r.raw.kind}) ${((performance.now() - t0) / 1000).toFixed(1)}s`);
         core.dropUI(null);
       } catch (err) {
@@ -69,6 +87,7 @@ export function createV2(core) {
         core.note('! load: ' + m); core.dropUI('busy', 'COULD NOT LOAD', m); setTimeout(() => core.dropUI(null), 2600);
       }
       loading = false;
+      core.syncUI();
     },
     dispose() { if (S) S.dispose(); S = null; },
   };
@@ -140,7 +159,7 @@ uniform highp sampler2D tB;   // scale.xyz, random
 uniform highp sampler2D tC;   // rotation quaternion xyzw
 uniform highp sampler2D tD;   // colour rgb
 uniform vec2 uViewport;
-uniform float uScale, uStretch, uBandSeed, uBandDensity, uBandFreq, uPoint, uPulse;
+uniform float uScale, uStretch, uBandSeed, uBandDensity, uBandFreq, uPoint, uPulse, uDensity, uContract;
 uniform float uSliceAmt, uSliceFreq, uSlicePhase, uSliceDepth, uSliceSquare;
 uniform vec3 uAxis, uSliceDir;
 attribute float aIdx;
@@ -158,6 +177,7 @@ void main(){
   ivec2 tc=ivec2(i%TW, i/TW);
   vec4 A=texelFetch(tA,tc,0), B=texelFetch(tB,tc,0), Q=texelFetch(tC,tc,0), D=texelFetch(tD,tc,0);
   vec3 c=A.xyz; float op=A.w; vec3 s=B.xyz*uScale; float rnd=B.w;
+  if(rnd>uDensity){ gl_Position=vec4(0.0,0.0,2.0,1.0); return; }
   mat3 R=qmat(normalize(Q));
   vec3 nrm = s.x<s.y ? (s.x<s.z ? R[0] : R[2]) : (s.y<s.z ? R[1] : R[2]);   // normal = shortest axis
   vec3 col=D.rgb;
@@ -170,7 +190,7 @@ void main(){
   col=mix(col,vec3(1.0-dot(col,vec3(0.299,0.587,0.114))),neg);
 
   // surgical contraction: every gaussian collapses to a fine point
-  s*=mix(1.0,0.06,uPoint);
+  s*=mix(1.0,0.06,uPoint*uContract);
 
   // anisotropic 3D slit-scan: per horizontal band, stretch along the world X or Z axis, thin the others
   float band=floor(c.y*uBandFreq);
@@ -201,7 +221,7 @@ void main(){
   vec2 ax1=e1*min(sqrt(l1),1024.0), ax2=vec2(-e1.y,e1.x)*min(sqrt(l2),1024.0);
   vP=position.xy*3.0;                                   // quad corner in sigma units (±3σ)
   gl_Position=vec4(ndc.xy+(vP.x*ax1+vP.y*ax2)*2.0/uViewport, ndc.z, 1.0);
-  op*=mix(1.0,1.5,uPoint);
+  op*=mix(1.0,1.5,uPoint*uContract);
   vCol=vec4(col*(1.0+uPulse*0.35), clamp(op,0.0,1.0));
 }`;
 const FS = /* glsl */`
@@ -314,11 +334,13 @@ function makeOverlay(group, PR) {
       this.red = this.edges.map((_, i) => lens[i] >= thr || rand() < .03 ? 1 : 0);
       for (let i = 0; i < MAXN; i++) this.rnd[i] = rand();
       this.jit.fill(0);
-      lines.geometry.setDrawRange(0, this.edges.length * 2); pts.geometry.setDrawRange(0, N);
+      pts.geometry.setDrawRange(0, N);
     },
     shake(A) { for (let i = 0; i < this.nodes.length * 3; i++) this.jit[i] += (rand() - .5) * A * .12; },
-    update(dt, stretch, axis, visible) {
+    update(dt, stretch, axis, count) {
+      const visible = count > 0;
       lines.visible = pts.visible = visible;
+      lines.geometry.setDrawRange(0, Math.min(this.edges.length, count) * 2);
       if (!visible) return;
       const dj = Math.exp(-dt / .2); this.env *= Math.exp(-dt / .2); this.redEnv *= Math.exp(-dt / .3);
       const P = this.nodes.map((p, i) => {
@@ -359,10 +381,11 @@ function build(core, VP, keep) {
   let PR = core.PR, time = 0, dt = 0, data = null, mesh = null, geo = null, texs = [];
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, .05, 200), group = new THREE.Group();
   scene.add(group);
+  const orient = new THREE.Group(); group.add(orient);   // user rotation (X/Y/Z steps) inside the slow spin
   const u = v => ({ value: v });
   const U = {
     tA: u(null), tB: u(null), tC: u(null), tD: u(null), uViewport: u(new THREE.Vector2(1, 1)),
-    uScale: u(1), uStretch: u(0), uBandSeed: u(0), uBandDensity: u(.6), uBandFreq: u(16), uPoint: u(0), uPulse: u(0),
+    uScale: u(1), uStretch: u(0), uBandSeed: u(0), uBandDensity: u(.6), uBandFreq: u(16), uPoint: u(0), uPulse: u(0), uDensity: u(1), uContract: u(.94),
     uSliceAmt: u(0), uSliceFreq: u(9), uSlicePhase: u(0), uSliceDepth: u(.05), uSliceSquare: u(1),
     uAxis: u(new THREE.Vector3(1, 0, 0)), uSliceDir: u(new THREE.Vector3(0, 1, 0)),
   };
@@ -371,7 +394,7 @@ function build(core, VP, keep) {
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   });
-  const sorter = makeSorter(), ov = makeOverlay(group, PR);
+  const sorter = makeSorter(), ov = makeOverlay(orient, PR);
   const fx = { lastHit: -9, point: 0, pulse: 0, stretch: 0, stream: 0, slice: 0, sliceSq: 1, slicePhase: 0, bandSeed: 0, bandDensity: .6, axis: new THREE.Vector3(1, 0, 0), sliceDir: SLICE_DIRS[0].clone() };
   const _q = new THREE.Quaternion(), _mv = new THREE.Matrix4(), _v = new THREE.Vector3();
   let wasHeld = false;
@@ -388,16 +411,12 @@ function build(core, VP, keep) {
     const order = new Float32Array(d.n); for (let i = 0; i < d.n; i++) order[i] = i;
     const attr = new THREE.InstancedBufferAttribute(order, 1).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aIdx', attr); geo.instanceCount = d.n;
-    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; group.add(mesh);
+    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; orient.add(mesh);
     sorter.init(d.centers, d.n, attr);
     ov.build(d); ov.env = 1;
-    $('v2Name').textContent = keep.name; $('v2Name').title = keep.name; $('v2Count').textContent = fmtK(d.n);
+    core.syncUI();
   }
-  function rotate() {
-    if (!keep.raw) { core.note('/model  rotate applies to a loaded file'); return; }
-    keep.rot = (keep.rot + 1) % 4; keep.packed = prepareSplats(keep.raw, keep.rot, true); setData(keep.packed);
-    core.note(`/model  rotX ${keep.rot * 90}°`);
-  }
+  function applyOrient() { orient.quaternion.copy(keep.q); ov.env = 1; }
   function useGenerated() {
     Object.assign(keep, { raw: null, packed: null, name: GEN_NAME });
     setData(keep.gen || (keep.gen = generate()));
@@ -413,7 +432,7 @@ function build(core, VP, keep) {
     camera.fov = p.fov; camera.updateProjectionMatrix();
   }
   function updateCam() {
-    const p = CAM.pre; CAM.th += CAM.spd * dt;
+    const p = CAM.pre; CAM.th += CAM.spd * dt * P.orbit;
     const r = p.r * (1 - .07 * Math.min(1, (time - CAM.tCut) / 14)), ce = Math.cos(p.el);
     camera.position.set(Math.sin(CAM.th) * ce * r, Math.sin(p.el) * r + p.ty, Math.cos(CAM.th) * ce * r);
     camera.up.set(0, 1, 0); camera.lookAt(0, p.ty, 0); if (p.roll) camera.rotateZ(p.roll);
@@ -456,7 +475,7 @@ function build(core, VP, keep) {
   }
   function onDrone() { ov.redEnv = 1; if (fx.slice < .4) fx.sliceSq = 0; fx.slice = Math.max(fx.slice, .3); }
   function onSection() { if (P.camCut && core.engine.bar > 1) camCut(true); }
-  function onKey(k) { if (k === 'c') camCut(true); else if (k === 'o') rotate(); }
+  function onKey(k) { if (k === 'c') camCut(true); }
 
   /* per frame */
   function update(t, a) {
@@ -466,8 +485,9 @@ function build(core, VP, keep) {
     if (held && !wasHeld) pickAxis(rand() < .5);
     wasHeld = held;
     const burst = fx.stretch >= fx.stream * .3, st = held ? 1 : Math.max(fx.stretch, fx.stream * .3);
-    group.rotation.y += dt * .05;
-    _q.copy(group.quaternion).invert();                        // world axes → splat object space
+    group.rotation.y += dt * .05 * P.spin;
+    group.updateMatrixWorld();
+    orient.getWorldQuaternion(_q).invert();                        // world axes → splat object space
     U.uAxis.value.copy(fx.axis).applyQuaternion(_q);
     U.uSliceDir.value.copy(fx.sliceDir).applyQuaternion(_q);
     U.uStretch.value = VP.stretch * st;
@@ -476,11 +496,11 @@ function build(core, VP, keep) {
     fx.slicePhase += dt * (.8 + 2.5 * fx.slice);
     U.uSliceAmt.value = Math.min(1, fx.slice); U.uSliceSquare.value = fx.sliceSq; U.uSlicePhase.value = fx.slicePhase;
     U.uSliceFreq.value = VP.sliceFreq; U.uSliceDepth.value = VP.sliceDepth * (.5 + G);
-    U.uPoint.value = Math.min(1, fx.point); U.uScale.value = VP.splatScale; U.uPulse.value = fx.pulse;
-    ov.update(dt, VP.stretch * st * .5, U.uAxis.value, VP.overlay);
+    U.uPoint.value = Math.min(1, fx.point); U.uScale.value = VP.splatScale; U.uDensity.value = VP.density; U.uContract.value = VP.contract; U.uPulse.value = fx.pulse;
+    ov.update(dt, VP.stretch * st * .5, U.uAxis.value, Math.round(VP.lines));
     updateCam();
     camera.updateMatrixWorld(); group.updateMatrixWorld();
-    _mv.multiplyMatrices(camera.matrixWorldInverse, group.matrixWorld);
+    _mv.multiplyMatrices(camera.matrixWorldInverse, orient.matrixWorld);
     const m = _mv.elements; sorter.request([m[2], m[6], m[10], m[14]]);
   }
   function render(renderer, target) { renderer.setRenderTarget(target); renderer.render(scene, camera); }
@@ -494,8 +514,9 @@ function build(core, VP, keep) {
   }
 
   setData(keep.packed || keep.gen || (keep.gen = generate()));
+  applyOrient();
   return {
-    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, setData, rotate, useGenerated,
+    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, setData, applyOrient, useGenerated,
     cut: () => camCut(true), count: () => data ? data.n : 0,
     sortInfo: () => (sorter.w ? 'worker ' : 'main ') + sorter.ms.toFixed(1) + 'ms', dispose,
   };
