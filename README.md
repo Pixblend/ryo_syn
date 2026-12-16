@@ -1,6 +1,6 @@
 # ryo_syn
 
-**v2.3** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
+**v3.1** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
 
 ## ▶ [Launch ryo_syn](https://pixblend.github.io/ryo_syn/)
 
@@ -12,8 +12,9 @@ Every push to `main` republishes the page (`.github/workflows/pages.yml`). It ne
 | --- | --- |
 | **`v1 :: syn_mesh_plexus`** | The original scene, kept as-is. A procedural or loaded sculpture with noise displacement, contour slices and a point scan, a convex-hull envelope with red tension edges, the plexus P / L, and a 2D slit-scan with spectral stretch. |
 | **`v2 :: ryo_gaussian_splat`** | A 3D Gaussian Splatting renderer whose splat tensors react to the sound. `/seq` bursts stretch the splats along X or Z (anisotropic 3D slit-scan), `/trig` impacts contract them into fine points, plane waves slice the volume into negative slabs, and a `ryo_` overlay draws 150 tension lines with a few red edges. |
+| **`v3 :: topo_lab`** | A pipeline lab: point generators **A** × link algorithms **B**, chosen by hand or through the presets LiDAR_Surface, Depth_Scan and Curl_Advection. **A.1** Poisson-disk sampling of a mesh surface (drop an .obj/.glb/.ply/.stl) · **A.2** depth-map projection (the bust's own depth render, or drop a png/jpg as a luma depth map) · **A.3** Lorenz / Halvorsen / Thomas attractors (RK4, fading trail) · **A.4** curl-noise advection, particles born on the mesh surface. **B.1** k-nearest links (spatial hash grid) · **B.2** convex hull carved concave by `hull_alpha`, longest edges in red · **B.3** Kruskal minimum spanning tree with a red pulse from the roots. `/trig` kicks the cloud, fires the tree pulse and the red edges, thickens the curl flow; `/seq` flashes the links and sweeps the depth-scan line. |
 
-The engine keeps running when you switch versions (keys `1` / `2`, the selector at the top of the panel, or `#v1` / `#v2` in the URL).
+The engine keeps running when you switch versions (keys `1` / `2` / `3`, the selector at the top of the panel, or `#v1` / `#v2` in the URL).
 
 > Contains strobe flashes (1–3 frame inversions on impacts). You can turn them off with the `strobe` toggle, and they're off by default when the OS asks for reduced motion.
 
@@ -63,6 +64,7 @@ src/loaders/splatLoader.js .splat / 3DGS .ply / point-cloud .ply → packed spla
 src/versions/index.js      registry + contract
 src/versions/v1_syn_mesh.js
 src/versions/v2_ryo_3dgs.js
+src/versions/v3_topo_lab.js
 ```
 
 Each version is a factory `createVx(core)` that returns the same hooks: `init()`, `update(time, audioState)`, `render(renderer, target)`, `onTrig(data)`, `onSeq(data)`, `onDrone`, `onSection`, `onKey`, `onDrop(files)`, `resize`, `dispose()`. It also provides its own `params` and a declarative `ui` spec, which the core renders in the panel's dynamic section.

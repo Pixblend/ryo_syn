@@ -1,7 +1,9 @@
 # Publishes the app on GitHub Pages at every push to main:
 #   https://pixblend.github.io/ryo_syn/              → modular build (index.html + src/)
 #   https://pixblend.github.io/ryo_syn/ryo_syn.html  → single-file build, regenerated here
-# One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# One-time setup (done): Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Build and deploy are two jobs, as recommended by actions/deploy-pages: the artifact is
+# finalised by the end of the build job before the deploy job looks it up.
 name: Deploy to GitHub Pages
 on:
   push:
@@ -13,24 +15,28 @@ permissions:
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: Collect the site
+        run: mkdir _site && cp -r index.html ryo_syn.html src README.md LICENSE _site/ && touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm ci && npm run build
-      - name: Collect the site
-        run: mkdir _site && cp -r index.html ryo_syn.html src .nojekyll README.md LICENSE _site/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
