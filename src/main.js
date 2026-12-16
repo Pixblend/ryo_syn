@@ -7,7 +7,7 @@ import { AudioEngine } from './audio.js';
 import { fullscreenPass, quadCam } from './shared.js';
 import { VERSION_FACTORIES } from './versions/index.js';
 
-const BUILD = '2.3';
+const BUILD = '3.0';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const AUDIO_EXT = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aif', 'aiff', 'opus', 'webm'];
 const AUDIO_ACCEPT = AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*';
@@ -211,6 +211,7 @@ function render(box, items, obj) {
         el.appendChild(r);
       }
     } else if (it.t === 'html') { el.className = it.cls || ''; el.innerHTML = it.html; }
+    if (it.dim) out.ctl.push(() => el.classList.toggle('off', !!it.dim()));   // greyed: belongs to an inactive option
     box.appendChild(el);
   }
   return out;

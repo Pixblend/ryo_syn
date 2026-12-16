@@ -31,7 +31,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #cap{position:fixed;left:12px;bottom:10px;color:#5d5d5d;font-size:10px;z-index:5;pointer-events:none}
 #cap span{color:#8c8c8c}
 </style>
-<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 switch between v1 :: syn_mesh and v2 :: ryo_3dgs · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
+<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 / 3 switch between v1 :: syn_mesh, v2 :: ryo_3dgs and v3 :: topo_lab · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
 <div id="cap"><span>ryo_syn <i id="build" style="font-style:normal"></i></span> — <span id="capVer"></span> — audiovisual study after Ryoichi Kurokawa · three.js r170 / web audio</div>
 
 <style>
@@ -45,7 +45,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #start:hover{background:#1a0a0a}
 #start.on{border-color:#4a4a4a;color:#bdbdbd}
 #start.on::before{content:"\25A0  ";color:var(--red)}
-#vsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:0 8px 6px}
+#vsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:5px;padding:0 8px 6px}
 #vsel button,.seg button{padding:6px 2px;font:inherit;font-size:10.5px;color:#a8a8a8;background:#101012;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vsel button:hover,.seg button:hover{border-color:#aaa;color:#fff}
 #vsel button[aria-pressed=true],.seg button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
@@ -66,6 +66,12 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad{padding:2px 8px}
+.off{opacity:.32}
+#v3hud{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;font:11px/1.7 var(--mono);color:#9a9a9a;letter-spacing:.04em;max-width:min(760px,80vw)}
+#v3hud .h1{color:#cfcfcf}#v3hud .h1 b{font-weight:400;color:#fff;border:1px solid #555;padding:0 6px}
+#v3hud .h2{color:#fff;font-size:12px;margin-top:6px}
+#v3hud .h3,#v3hud .h4{color:#777;font-size:10px}
+#v3hud.flash .h2{color:var(--red)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
 .mrow .tog{width:62px}
 .mhead span{color:#7c8794;font-size:9.5px;text-align:center}
@@ -128,7 +134,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="box"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b>/<b>3</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
     <div id="help">Hover any parameter to see what it does. Sections with a red edge belong to the selected version.</div>
   </div>
 </div>
@@ -139,7 +145,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 <!-- standalone build of src/ — regenerate with: npm run build -->
 <script type="module">
 // src/main.js
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 
 // src/util.js
 var rand = Math.random;
@@ -2048,7 +2054,7 @@ function build(core2, VP, keep, isLoading) {
       a.needsUpdate = true;
     }
   };
-  const PRESETS2 = [
+  const PRESETS3 = [
     { r: 6.4, el: 0.1, fov: 32, ty: -0.05, roll: 0 },
     { r: 2.7, el: 0.06, fov: 26, ty: 0.58, roll: 0 },
     { r: 5.6, el: 1.32, fov: 30, ty: 0, roll: 0 },
@@ -2058,12 +2064,12 @@ function build(core2, VP, keep, isLoading) {
     { r: 5, el: 0.28, fov: 36, ty: 0, roll: 0.32 },
     { r: 3.3, el: -0.12, fov: 30, ty: -0.5, roll: -0.18 }
   ];
-  const CAM = { pre: PRESETS2[0], th: 0.6, spd: 0.05, tCut: 0 };
+  const CAM = { pre: PRESETS3[0], th: 0.6, spd: 0.05, tCut: 0 };
   function camCut(force) {
     if (!force && time2 - CAM.tCut < 0.7) return;
     let p;
     do
-      p = pick(PRESETS2);
+      p = pick(PRESETS3);
     while (p === CAM.pre);
     CAM.pre = p;
     CAM.th = rand() * Math.PI * 2;
@@ -2085,7 +2091,7 @@ function build(core2, VP, keep, isLoading) {
     camera.translateX(-N.panX * r);
     camera.translateY(N.panY * r);
   }
-  camera.fov = PRESETS2[0].fov;
+  camera.fov = PRESETS3[0].fov;
   camera.updateProjectionMatrix();
   const rtOpt = { depthBuffer: false, minFilter: THREE3.LinearFilter, magFilter: THREE3.LinearFilter };
   const rtScene = new THREE3.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE3.LinearFilter, magFilter: THREE3.LinearFilter });
@@ -3429,11 +3435,317 @@ function build2(core2, VP, keep) {
   };
 }
 
+// src/versions/v3_topo_lab.js
+import * as THREE6 from "three";
+var AXES3 = { x: new THREE6.Vector3(1, 0, 0), y: new THREE6.Vector3(0, 1, 0), z: new THREE6.Vector3(0, 0, 1) };
+var A_GEN = {
+  "A.1": { name: "Poisson_Disk", label: "A.1 surface sampling", desc: "Mesh surface sampling / Poisson disk" },
+  "A.2": { name: "Depth_Map", label: "A.2 depth map", desc: "RGB-D / depth map projection" },
+  "A.3": { name: "Strange_Attractor", label: "A.3 attractors", desc: "Lorenz / Halvorsen / Thomas" },
+  "A.4": { name: "Curl_Noise", label: "A.4 vector fields", desc: "Curl noise / particle advection" }
+};
+var B_LINK = {
+  knn: { id: "B.1", name: "KNN", label: "B.1 k-nearest" },
+  hull: { id: "B.2", name: "Convex_Hull", label: "B.2 Delaunay / hull" },
+  mst: { id: "B.3", name: "MST", label: "B.3 spanning tree" }
+};
+var PRESETS2 = {
+  LiDAR_Surface: { a: "A.1", b: { knn: true, hull: true, mst: false } },
+  Depth_Scan: { a: "A.2", b: { knn: false, hull: false, mst: true } },
+  Curl_Advection: { a: "A.4", b: { knn: true, hull: false, mst: false } }
+};
+function createV3(core2) {
+  const VP = {
+    preset: "LiDAR_Surface",
+    a: "A.1",
+    b: { ...PRESETS2.LiDAR_Surface.b },
+    A1: { surface_density: 0.6, min_radius: 0.03 },
+    A2: { z_extrusion: 0.5, luma_culling: 0.15 },
+    A3: { attractor: "Lorenz", sigma_rho: 10, dt_step: 5e-3, trail_length: 2e3 },
+    A4: { noise_freq: 1.2, viscosity_trig: 0.4 },
+    B1: { k_neighbors: 3 },
+    B2: { hull_alpha: 0.5, red_tension_edges: 6 },
+    B3: { max_branch_dist: 0.4, root_pulse_sync: true },
+    layers: { grid: true, volume: true, hud: true }
+  };
+  const keep = { q: new THREE6.Quaternion() };
+  let S = null;
+  const pipeline = () => {
+    const links = Object.keys(B_LINK).filter((k) => VP.b[k]).map((k) => `${B_LINK[k].id}: ${B_LINK[k].name}`);
+    return `[${VP.a}: ${A_GEN[VP.a].name}] -> [${links.length ? links.join(" + ") : "no link"}]`;
+  };
+  const custom = () => {
+    const p = PRESETS2[VP.preset];
+    return !p || p.a !== VP.a || Object.keys(B_LINK).some((k) => !!p.b[k] !== !!VP.b[k]);
+  };
+  const touch = () => {
+    if (custom()) VP.preset = "custom";
+    if (S) S.state();
+    core2.syncUI();
+  };
+  const dimA = (id) => () => VP.a !== id;
+  const dimB = (k) => () => !VP.b[k];
+  const placeholder = " \u2014 staged: parameter stored in v3State, algorithm comes next.";
+  const R2 = (obj, key, label, min, max, step, dec, help, dim) => ({ t: "range", obj, key, label, min, max, step, dec, help: help + placeholder, dim, on: touch });
+  const mod = {
+    id: "v3",
+    name: "topo_lab",
+    tag: "topo_lab",
+    label: "v3 :: topo_lab",
+    params: VP,
+    accept: [],
+    load: { formats: "none yet (staged)", accept: "", unit: "points", defaultLabel: "RESET v3" },
+    keys: "",
+    state: VP,
+    ui: {
+      layers: [
+        { key: "grid", label: "grid", help: "The surgical reference grid and axes." },
+        { key: "volume", label: "reference volume", help: "The temporary wireframe volume standing in for the future point cloud." },
+        { key: "hud", label: "pipeline HUD", help: "The overlay naming the active pipeline (flashes on /trig and /seq)." }
+      ],
+      source: [
+        {
+          t: "select",
+          label: "PRESET_MODE",
+          options: [...Object.keys(PRESETS2)],
+          get: () => VP.preset,
+          set: (v) => {
+            const p = PRESETS2[v];
+            VP.preset = v;
+            VP.a = p.a;
+            Object.assign(VP.b, p.b);
+            if (S) S.state();
+          },
+          help: 'Quick pipelines. LiDAR_Surface = A.1 surface sampling + B.1 KNN + B.2 convex hull (galt-like envelope) \xB7 Depth_Scan = A.2 depth-map projection + B.3 minimum spanning tree (syn_-like) \xB7 Curl_Advection = A.4 curl-noise flow + B.1 classic plexus links. Editing A or B by hand turns the preset into "custom".'
+        },
+        {
+          t: "info",
+          label: "status",
+          mid: () => VP.preset === "custom" ? "custom pipeline" : VP.preset,
+          get: () => "STAGED",
+          help: "STAGED = menu and state are wired; the generators and link algorithms are the next step."
+        },
+        { t: "info", label: "pipeline", mid: pipeline, help: "ACTIVE_PIPELINE built from sections A and B." }
+      ],
+      algo: [
+        { t: "sub", label: "A :: POINT_GEN" },
+        {
+          t: "select",
+          label: "generator",
+          options: Object.keys(A_GEN),
+          get: () => VP.a,
+          set: (v) => {
+            VP.a = v;
+            touch();
+          },
+          help: "Where the points come from. A.1 surface sampling (mesh / Poisson disk) \xB7 A.2 depth-map displacement (RGB-D) \xB7 A.3 strange attractors (Lorenz / Halvorsen / Thomas) \xB7 A.4 vector fields (curl noise advection)."
+        },
+        { t: "info", label: "", mid: () => A_GEN[VP.a].desc },
+        R2(VP.A1, "surface_density", "A.1 i surface_density", 0, 1, 0.01, 2, "Points per unit of surface for the mesh / Poisson-disk sampler.", dimA("A.1")),
+        R2(VP.A1, "min_radius", "A.1 ii min_radius", 5e-3, 0.2, 5e-3, 3, "Poisson-disk minimum distance between two samples.", dimA("A.1")),
+        R2(VP.A2, "z_extrusion", "A.2 i z_extrusion", 0, 2, 0.01, 2, "Depth extrusion applied to the depth / luma map.", dimA("A.2")),
+        R2(VP.A2, "luma_culling", "A.2 ii luma_culling", 0, 1, 0.01, 2, "Pixels darker than this are dropped from the projection.", dimA("A.2")),
+        {
+          t: "select",
+          label: "A.3 attractor",
+          options: ["Lorenz", "Halvorsen", "Thomas"],
+          get: () => VP.A3.attractor,
+          set: (v) => {
+            VP.A3.attractor = v;
+            touch();
+          },
+          dim: dimA("A.3"),
+          help: "Which chaotic system integrates the points." + placeholder
+        },
+        R2(VP.A3, "sigma_rho", "A.3 i sigma_rho", 1, 40, 0.1, 1, "Main coefficient of the attractor (\u03C3 / \u03C1 for Lorenz, a for Halvorsen, b for Thomas).", dimA("A.3")),
+        R2(VP.A3, "dt_step", "A.3 ii dt_step", 1e-3, 0.03, 1e-3, 3, "Integration time step.", dimA("A.3")),
+        R2(VP.A3, "trail_length", "A.3 iii trail_length", 100, 2e4, 100, 0, "Number of past positions kept as a trail.", dimA("A.3")),
+        R2(VP.A4, "noise_freq", "A.4 i noise_freq", 0.1, 6, 0.05, 2, "Spatial frequency of the curl-noise field.", dimA("A.4")),
+        R2(VP.A4, "viscosity_trig", "A.4 ii viscosity_trig", 0, 1, 0.01, 2, "How much each /trig thickens (slows) the flow.", dimA("A.4")),
+        { t: "sub", label: "B :: TOPO_LINK" },
+        { t: "toggle", obj: VP.b, key: "knn", label: "B.1 KNN", hint: "k-nearest", on: touch, help: "Link every point to its k nearest neighbours." + placeholder },
+        R2(VP.B1, "k_neighbors", "B.1 i k_neighbors", 1, 8, 1, 0, "Number of neighbours linked to each point (1\u20138).", dimB("knn")),
+        { t: "toggle", obj: VP.b, key: "hull", label: "B.2 Delaunay/hull", hint: "envelope", on: touch, help: "Delaunay triangulation / convex-hull envelope around the cloud." + placeholder },
+        R2(VP.B2, "hull_alpha", "B.2 i hull_alpha", 0, 1, 0.01, 2, "Alpha of the shape: 0 = tight concave hull, 1 = convex hull.", dimB("hull")),
+        R2(VP.B2, "red_tension_edges", "B.2 ii red_tension_edges", 0, 40, 1, 0, "Number of hull edges drawn in surgical red.", dimB("hull")),
+        { t: "toggle", obj: VP.b, key: "mst", label: "B.3 MST", hint: "Prim / Kruskal", on: touch, help: "Minimum spanning tree: one tree reaching every point with the shortest total length." + placeholder },
+        R2(VP.B3, "max_branch_dist", "B.3 i max_branch_dist", 0.02, 2, 0.01, 2, "Branches longer than this are cut (the tree becomes a forest).", dimB("mst")),
+        {
+          t: "toggle",
+          obj: VP.B3,
+          key: "root_pulse_sync",
+          label: "B.3 ii root_pulse_sync",
+          hint: "pulse from root",
+          on: touch,
+          dim: dimB("mst"),
+          help: "A pulse travels from the root along the tree on every /trig." + placeholder
+        }
+      ]
+    },
+    info: () => ({ name: "staged \u2014 " + A_GEN[VP.a].name, count: 0 }),
+    init() {
+      S = build3(core2, VP, keep, pipeline);
+    },
+    update(t, a) {
+      if (S) S.update(t, a);
+    },
+    render(r, target) {
+      if (S) S.render(r, target);
+    },
+    resize(w, h, W, H2, pr) {
+      if (S) S.resize(w, h, W, H2, pr);
+    },
+    onTrig(e) {
+      if (S) S.flash("/trig", e);
+    },
+    onSeq(e) {
+      if (S && !e.stream) S.flash("/seq", e);
+    },
+    onDrone() {
+    },
+    onSection() {
+    },
+    onKey(k) {
+      if (k === "c" && S) S.cut();
+    },
+    cut() {
+      if (S) S.cut();
+    },
+    orient(axis, deg) {
+      keep.q.premultiply(new THREE6.Quaternion().setFromAxisAngle(AXES3[axis], deg * Math.PI / 180));
+      if (S) S.applyOrient();
+    },
+    resetOrient() {
+      keep.q.identity();
+      if (S) S.applyOrient();
+    },
+    reset() {
+      VP.preset = "LiDAR_Surface";
+      VP.a = "A.1";
+      Object.assign(VP.b, PRESETS2.LiDAR_Surface.b);
+      keep.q.identity();
+      if (S) {
+        S.applyOrient();
+        S.state();
+      }
+      core2.syncUI();
+    },
+    onDrop() {
+      core2.note("/load  v3 is staged: no loader yet");
+    },
+    dispose() {
+      if (S) S.dispose();
+      S = null;
+    }
+  };
+  return mod;
+}
+function build3(core2, VP, keep, pipeline) {
+  const P2 = core2.P;
+  let time2 = 0, dt = 0;
+  const scene = new THREE6.Scene(), camera = new THREE6.PerspectiveCamera(34, 1, 0.05, 100);
+  const group = new THREE6.Group();
+  scene.add(group);
+  const orient = new THREE6.Group();
+  group.add(orient);
+  const grid = new THREE6.GridHelper(6, 30, 3815994, 1842204);
+  grid.position.y = -1.1;
+  scene.add(grid);
+  const axPos = new Float32Array([0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0.5]);
+  const axCol = new Float32Array([1, 0.1, 0.1, 1, 0.1, 0.1, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4]);
+  const axg = new THREE6.BufferGeometry();
+  axg.setAttribute("position", new THREE6.BufferAttribute(axPos, 3));
+  axg.setAttribute("color", new THREE6.BufferAttribute(axCol, 3));
+  const axes = new THREE6.LineSegments(axg, new THREE6.LineBasicMaterial({ vertexColors: true }));
+  axes.position.set(-2.6, -1.1, -2.6);
+  scene.add(axes);
+  const volGeo = new THREE6.IcosahedronGeometry(0.9, 2);
+  const volMat = new THREE6.MeshBasicMaterial({ color: 9079434, wireframe: true, transparent: true, opacity: 0.35 });
+  const vol = new THREE6.Mesh(volGeo, volMat);
+  orient.add(vol);
+  const ptsMat = new THREE6.PointsMaterial({ color: 16777215, size: 2.2 * core2.PR, sizeAttenuation: false });
+  const pts = new THREE6.Points(volGeo, ptsMat);
+  orient.add(pts);
+  const box = new THREE6.LineSegments(new THREE6.EdgesGeometry(new THREE6.BoxGeometry(2.2, 2.2, 2.2)), new THREE6.LineBasicMaterial({ color: 2894892 }));
+  scene.add(box);
+  const hud = document.createElement("div");
+  hud.id = "v3hud";
+  hud.innerHTML = '<div class="h1">v3 :: topo_lab \u2014 <b>STAGED / READY</b></div><div class="h2"></div><div class="h3"></div><div class="h4"></div>';
+  document.body.appendChild(hud);
+  const fx = { flash: 0, seq: 0, last: "" };
+  function state() {
+    hud.querySelector(".h2").textContent = "ACTIVE_PIPELINE: " + pipeline();
+    const a = VP.a, p = a === "A.1" ? VP.A1 : a === "A.2" ? VP.A2 : a === "A.3" ? VP.A3 : VP.A4;
+    const fmt = (o) => Object.entries(o).map(([k, v]) => `${k}=${typeof v === "number" ? +v.toFixed(3) : v}`).join(" ");
+    const links = [VP.b.knn && `k=${VP.B1.k_neighbors}`, VP.b.hull && `alpha=${VP.B2.hull_alpha} red=${VP.B2.red_tension_edges}`, VP.b.mst && `max_branch=${VP.B3.max_branch_dist}${VP.B3.root_pulse_sync ? " root_pulse" : ""}`].filter(Boolean);
+    hud.querySelector(".h3").textContent = `preset ${VP.preset} \xB7 ${a} ${fmt(p)}${links.length ? " \xB7 " + links.join(" \xB7 ") : ""}`;
+  }
+  function flash(addr, e) {
+    fx.flash = Math.max(fx.flash, addr === "/trig" ? Math.max(0.4, e.intensity) : 0.5 * e.intensity);
+    if (addr === "/seq") fx.seq = 1;
+    hud.querySelector(".h4").textContent = `${addr}  ${e.intensity.toFixed(2)}  ${e.pan < -0.3 ? "L" : e.pan > 0.3 ? "R" : "C"}`;
+    if (addr === "/trig" && e.accent && P2.camCut) cut();
+  }
+  const CAM = { th: 0.7, el: 0.32, r: 5.6, spd: 0.05, tCut: -9 };
+  function cut() {
+    if (time2 - CAM.tCut < 0.7) return;
+    CAM.th = rand() * 6.28;
+    CAM.el = pick([0.05, 0.3, 0.6, 1.1]);
+    CAM.r = pick([3.8, 5.6, 7.5]);
+    CAM.tCut = time2;
+  }
+  function applyOrient() {
+    orient.quaternion.copy(keep.q);
+  }
+  function update(t, a) {
+    dt = a.dt;
+    time2 = t;
+    fx.flash *= Math.exp(-dt / 0.12);
+    fx.seq *= Math.exp(-dt / 0.08);
+    const Ly = VP.layers;
+    grid.visible = axes.visible = box.visible = Ly.grid;
+    vol.visible = pts.visible = Ly.volume;
+    hud.style.display = Ly.hud ? "" : "none";
+    hud.style.opacity = 0.55 + 0.45 * Math.min(1, fx.flash * 1.5);
+    hud.classList.toggle("flash", fx.flash > 0.5);
+    volMat.opacity = 0.25 + 0.6 * fx.flash;
+    pts.scale.setScalar(1 + 0.08 * fx.flash);
+    vol.scale.setScalar(1 + 0.04 * fx.seq);
+    group.rotation.y += dt * 0.08 * P2.spin;
+    const N = core2.nav;
+    CAM.th += CAM.spd * dt * P2.orbit;
+    const el = Math.max(-1.5, Math.min(1.5, CAM.el + N.pitch)), th = CAM.th + N.yaw, r = CAM.r * N.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r, Math.cos(th) * ce * r);
+    camera.lookAt(0, 0, 0);
+    camera.translateX(-N.panX * r);
+    camera.translateY(N.panY * r);
+  }
+  function render2(renderer2, target) {
+    renderer2.setRenderTarget(target);
+    renderer2.render(scene, camera);
+  }
+  function resize2(w, h, W, H2, pr) {
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    ptsMat.size = 2.2 * pr;
+  }
+  function dispose() {
+    scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+    hud.remove();
+  }
+  applyOrient();
+  state();
+  return { update, render: render2, resize: resize2, flash, cut, applyOrient, state, dispose };
+}
+
 // src/versions/index.js
-var VERSION_FACTORIES = [createV1, createV2];
+var VERSION_FACTORIES = [createV1, createV2, createV3];
 
 // src/main.js
-var BUILD = "2.3";
+var BUILD = "3.0";
 var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 var AUDIO_EXT = ["wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "aif", "aiff", "opus", "webm"];
 var AUDIO_ACCEPT = AUDIO_EXT.map((e) => "." + e).join(",") + ",audio/*";
@@ -3465,10 +3777,10 @@ var P = {
 };
 var keys = { S: false };
 var engine = new AudioEngine(P);
-var renderer = new THREE6.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
-renderer.outputColorSpace = THREE6.LinearSRGBColorSpace;
+var renderer = new THREE7.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
+renderer.outputColorSpace = THREE7.LinearSRGBColorSpace;
 renderer.setClearColor(0, 1);
-var rtOut = new THREE6.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE6.LinearFilter, magFilter: THREE6.LinearFilter });
+var rtOut = new THREE7.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE7.LinearFilter, magFilter: THREE7.LinearFilter });
 var final = fullscreenPass(
   { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 } },
   /* glsl */
@@ -3817,6 +4129,7 @@ function render(box, items, obj) {
       el.className = it.cls || "";
       el.innerHTML = it.html;
     }
+    if (it.dim) out.ctl.push(() => el.classList.toggle("off", !!it.dim()));
     box.appendChild(el);
   }
   return out;
@@ -3827,7 +4140,7 @@ function syncUI() {
   for (const s of [...staticUI, ...versionUI]) for (const f of s.ctl) f();
 }
 var core = {
-  THREE: THREE6,
+  THREE: THREE7,
   renderer,
   engine,
   P,

@@ -21,5 +21,6 @@
 // it gets a selector button, the key "3" and a #v3 URL automatically.
 import { createV1 } from './v1_syn_mesh.js';
 import { createV2 } from './v2_ryo_3dgs.js';
+import { createV3 } from './v3_topo_lab.js';
 
-export const VERSION_FACTORIES = [createV1, createV2];
+export const VERSION_FACTORIES = [createV1, createV2, createV3];

@@ -31,7 +31,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #cap{position:fixed;left:12px;bottom:10px;color:#5d5d5d;font-size:10px;z-index:5;pointer-events:none}
 #cap span{color:#8c8c8c}
 </style>
-<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 switch between v1 :: syn_mesh and v2 :: ryo_3dgs · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
+<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 / 3 switch between v1 :: syn_mesh, v2 :: ryo_3dgs and v3 :: topo_lab · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
 <div id="cap"><span>ryo_syn <i id="build" style="font-style:normal"></i></span> — <span id="capVer"></span> — audiovisual study after Ryoichi Kurokawa · three.js r170 / web audio</div>
 
 <style>
@@ -45,7 +45,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #start:hover{background:#1a0a0a}
 #start.on{border-color:#4a4a4a;color:#bdbdbd}
 #start.on::before{content:"\25A0  ";color:var(--red)}
-#vsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:0 8px 6px}
+#vsel{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:5px;padding:0 8px 6px}
 #vsel button,.seg button{padding:6px 2px;font:inherit;font-size:10.5px;color:#a8a8a8;background:#101012;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vsel button:hover,.seg button:hover{border-color:#aaa;color:#fff}
 #vsel button[aria-pressed=true],.seg button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
@@ -66,6 +66,12 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad{padding:2px 8px}
+.off{opacity:.32}
+#v3hud{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;font:11px/1.7 var(--mono);color:#9a9a9a;letter-spacing:.04em;max-width:min(760px,80vw)}
+#v3hud .h1{color:#cfcfcf}#v3hud .h1 b{font-weight:400;color:#fff;border:1px solid #555;padding:0 6px}
+#v3hud .h2{color:#fff;font-size:12px;margin-top:6px}
+#v3hud .h3,#v3hud .h4{color:#777;font-size:10px}
+#v3hud.flash .h2{color:var(--red)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
 .mrow .tog{width:62px}
 .mhead span{color:#7c8794;font-size:9.5px;text-align:center}
@@ -128,7 +134,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="box"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b>/<b>3</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
     <div id="help">Hover any parameter to see what it does. Sections with a red edge belong to the selected version.</div>
   </div>
 </div>
