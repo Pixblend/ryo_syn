@@ -80,7 +80,7 @@ It gets a selector button, the key `3` and the `#v3` URL.
 
 ## Panel
 
-Hover any parameter and the help bar at the bottom of the panel explains what it does. Sections with a red edge belong to the selected version and are rebuilt when you switch.
+Hover any parameter to get a tooltip explaining what it does. All sections start folded: click a title to open it. Sections with a red edge belong to the selected version and are rebuilt when you switch.
 
 | Section | Contents |
 | --- | --- |

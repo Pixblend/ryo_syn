@@ -7,7 +7,7 @@ import { AudioEngine } from './audio.js';
 import { fullscreenPass, quadCam } from './shared.js';
 import { VERSION_FACTORIES } from './versions/index.js';
 
-const BUILD = '3.1';
+const BUILD = '3.1.1';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const AUDIO_EXT = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aif', 'aiff', 'opus', 'webm'];
 const AUDIO_ACCEPT = AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*';
@@ -80,7 +80,7 @@ function dropUI(state, msg, sub) {
 
 /* ════════════════════════════════════════════════════════════════════
    PANEL — declarative items rendered into collapsible sections.
-   Every item carries `help`, shown in the help bar when hovered.
+   Every item carries `help`, shown as a tooltip when hovered.
    ════════════════════════════════════════════════════════════════════ */
 function render(box, items, obj) {
   const out = { ctl: [], reads: [] };
@@ -369,16 +369,13 @@ function setVersion(id) {
   try { if (location.hash.slice(1) !== id) history.replaceState(null, '', location.pathname + location.search + '#' + id); } catch (e) { /* sandboxed */ }
 }
 
-/* collapsible sections + help bar */
+/* collapsible sections (all folded at start); help = native tooltip on hover */
 for (const h of document.querySelectorAll('.sec')) {
   h.dataset.help = h.title = 'Click to fold / unfold this section.';
   h.addEventListener('click', () => h.parentElement.classList.toggle('closed'));
 }
+for (const e of document.querySelectorAll('#params [data-help]')) e.title = e.dataset.help;   // static header items: full help as tooltip
 $('tbTitle').addEventListener('click', () => { const f = $('params').classList.toggle('folded'); $('tbFold').textContent = f ? '[+]' : '[–]'; });
-const HELP_IDLE = $('help').textContent;
-$('params').addEventListener('mouseover', e => { const r = e.target.closest('[data-help]'); $('help').textContent = r ? r.dataset.help : HELP_IDLE; });
-$('params').addEventListener('mouseleave', () => { $('help').textContent = HELP_IDLE; });
-$('params').addEventListener('focusin', e => { const r = e.target.closest('[data-help]'); if (r) $('help').textContent = r.dataset.help; });
 
 /* events → active version */
 Bus.on('trig', e => { OSC.msg('/trig', e); if (active) active.onTrig(e); });
