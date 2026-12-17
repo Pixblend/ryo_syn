@@ -1,6 +1,6 @@
 # ryo_syn
 
-**v3.2** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
+**v3.4** — a generative audiovisual piece in which one algorithmic Web Audio engine drives **hot-swappable visual versions** in Three.js. It's a study after the surgical, synaesthetic and architectural style of Ryoichi Kurokawa (*syn_*, *galt*), and it isn't affiliated with the artist.
 
 ## ▶ [Launch ryo_syn](https://pixblend.github.io/ryo_syn/)
 
@@ -13,6 +13,8 @@ Every push to `main` republishes the page (`.github/workflows/pages.yml`). It ne
 | **`v1 :: syn_mesh_plexus`** | The original scene, kept as-is. A procedural or loaded sculpture with noise displacement, contour slices and a point scan, a convex-hull envelope with red tension edges, the plexus P / L, and a 2D slit-scan with spectral stretch. Drop an **image** and it becomes a point cloud drawn from its brightness, shown over the photo in grayscale with the plexus laid on it (*mod.1 :: syn_* style). |
 | **`v2 :: ryo_gaussian_splat`** | A 3D Gaussian Splatting renderer whose splat tensors react to the sound. `/seq` bursts stretch the splats along X or Z (anisotropic 3D slit-scan), `/trig` impacts contract them into fine points, plane waves slice the volume into negative slabs, and a `ryo_` overlay draws 150 tension lines with a few red edges. |
 | **`v3 :: topo_lab`** | A pipeline lab: point generators **A** × link algorithms **B**, chosen by hand or through the presets LiDAR_Surface, Depth_Scan and Curl_Advection. **A.1** Poisson-disk sampling of a mesh surface (drop an .obj/.glb/.ply/.stl) · **A.2** depth-map projection (the bust's own depth render, or drop a png/jpg as a luma depth map) · **A.3** Lorenz / Halvorsen / Thomas attractors (RK4, fading trail) · **A.4** curl-noise advection, particles born on the mesh surface. **B.1** k-nearest links (spatial hash grid) · **B.2** convex hull carved concave by `hull_alpha`, longest edges in red · **B.3** Kruskal minimum spanning tree with a red pulse from the roots. `/trig` kicks the cloud, fires the tree pulse and the red edges, thickens the curl flow; `/seq` flashes the links and sweeps the depth-scan line. |
+| **`v4 :: kolgen_field`** *(staged)* | Geophysical practice after Herman Kolgen: terrain, seismic waves and faults, traces / isolines, granular matter, instability. Presets `V4_PRESET`: Seismik_Wave · Dust_Field · Trace_Isoline. Families: Topographie & Ondes (relief_fbm, wave_front_trig, fault_shear) · Isolignes & Traceurs (contour_steps, time_waterfall, signal_drift) · Matière Granulaire (grain_density, friction_floor, scatter_burst) · Feedback / Instabilité (threshold_clip, phase_modulation). Panel and state are wired; the algorithms come next. |
+| **`v5 :: bayle_morph`** *(staged)* | Morphogenesis after Julien Bayle: multi-agent systems, differential growth and trails, force fields with a life cycle, audio coupling. Presets `V5_PRESET`: Swarm_Morph · Growth_Trails · Pulse_System. Families: Multi-Agents (cohesion_align, separation_force, attractor_field) · Croissance & Filaments (branch_split, trail_decay, filament_tension) · Champs & Cycle de Vie (vortex_curl, spawn_dissipation, damping_drag) · Couplage Audio (env_follower, freq_band_split, impulse_mutation). Panel and state are wired; the algorithms come next. |
 
 The engine keeps running when you switch versions (keys `1` / `2` / `3`, the selector at the top of the panel, or `#v1` / `#v2` in the URL).
 
@@ -93,7 +95,7 @@ Hover any parameter to get a tooltip explaining what it does. All sections start
 | **3D LOAD** | The same drop box for every version, current source and its count, back to the default subject |
 | **3D SOURCE** | What is drawn from the source. v1: render mode, deform, points shown, contour lines, envelope points. v2: splat scale, splats shown, overlay lines. |
 | **ALGORITHM** | The version's own algorithms. v1: plexus P / L (source: orbit or laid on the subject), slit-scan 2D. v2: anisotropy stretch, contraction, slicing. v3: A :: POINT_GEN and B :: TOPO_LINK. |
-| **MORPH** (v1, v3) | One button per source of the shared library (the bust + every mesh or image you drop, up to 8): the point cloud morphs into it in a sweep. `morph time`, `morph stretch` (slit-scan stretch in v1, points drawn out into horizontal lines in v3), `auto morph` (off · section · 4 bars · 1 bar), `morph on load`. |
+| **MORPH** (v1, v3) | Morph **effects** (v1: render modes sculpt · scan · slice · mass and the plexus flying between orbit and subject; v3: generators A.1–A.4 and the three presets, with the links fading in / out), **scenes** (`+ save scene` stores every setting; `→ S1` glides all the numbers into it — look, audio, FX, camera, version settings — kept in this browser) and **sources** (the bust + every mesh or image you drop). Settings: `morph time`, `morph stretch` (slit-scan stretch in v1, points drawn into lines in v3), `auto morph` (off · section · 4 bars · 1 bar) and `auto target` (sources · effects · scenes · all), `morph effects`, `morph on load`. |
 | **CAMERA & ORIENTATION** | Auto cuts, orbit speed, subject spin, cut now, reset view, X / Y / Z rotation of any source by a configurable step. Mouse on the 3D view: left drag orbits, the wheel zooms, right drag pans, double-click resets. |
 | **LOOK** | glitchIntensity (0–2: torn bands, displaced / copied blocks, smeared lines, red tear, noise lines on every version), Monochrome, keep the red, invCh, strobe |
 | **OSC** | LED, per-address counts, message log, `SEND /trig` |
@@ -118,7 +120,7 @@ The `/trig`, `/seq` and `/sec` messages are generated by the internal sequencer 
 | `Space` | Force a `/trig` impact |
 | `S` (hold) | Hold the stretch (v2) or the slit-scan (v1) |
 | `I` | Black/white inversion |
-| `1` / `2` / `3` | Switch version (short fade to black, so the new version builds unseen) |
+| `1` – `5` | Switch version: the last frame of the old one cross-morphs into the new one, band by band (0.4 × morph time) |
 | `C` | Camera cut |
 | `H` | Hide the panel |
 | `M` | Render mode (v1 only) |

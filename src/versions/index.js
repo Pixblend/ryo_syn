@@ -17,10 +17,13 @@
 // The core owns the audio engine, the event bus, the panel header + global controls, drag & drop
 // routing and the shared final pass (monochrome / black-white inversion / strobe).
 //
-// To stack a v3: write versions/v3_xxx.js exporting createV3(core) and add it below —
-// it gets a selector button, the key "3" and a #v3 URL automatically.
+// To stack a version: write versions/vN_xxx.js exporting createVN(core) and add it below —
+// it gets a selector button, its number key and a #vN URL automatically.
+// v4 and v5 are staged (panel + state, algorithms to come): see staged.js.
 import { createV1 } from './v1_syn_mesh.js';
 import { createV2 } from './v2_ryo_3dgs.js';
 import { createV3 } from './v3_topo_lab.js';
+import { createV4 } from './v4_kolgen_field.js';
+import { createV5 } from './v5_bayle_morph.js';
 
-export const VERSION_FACTORIES = [createV1, createV2, createV3];
+export const VERSION_FACTORIES = [createV1, createV2, createV3, createV4, createV5];
