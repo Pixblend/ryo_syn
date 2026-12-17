@@ -31,7 +31,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #cap{position:fixed;left:12px;bottom:10px;color:#5d5d5d;font-size:10px;z-index:5;pointer-events:none}
 #cap span{color:#8c8c8c}
 </style>
-<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 / 3 switch between v1 :: syn_mesh, v2 :: ryo_3dgs and v3 :: topo_lab · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
+<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 – 5 switch between v1 :: syn_mesh, v2 :: ryo_3dgs, v3 :: topo_lab, v4 :: kolgen_field and v5 :: bayle_morph · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
 <div id="cap"><span>ryo_syn <i id="build" style="font-style:normal"></i></span> — <span id="capVer"></span> — audiovisual study after Ryoichi Kurokawa · three.js r170 / web audio</div>
 
 <style>
@@ -67,11 +67,11 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad{padding:2px 8px}
 .off{opacity:.32}
-#v3hud{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;font:11px/1.7 var(--mono);color:#9a9a9a;letter-spacing:.04em;max-width:min(760px,80vw)}
-#v3hud .h1{color:#cfcfcf}#v3hud .h1 b{font-weight:400;color:#fff;border:1px solid #555;padding:0 6px}
-#v3hud .h2{color:#fff;font-size:12px;margin-top:6px}
-#v3hud .h3,#v3hud .h4{color:#777;font-size:10px}
-#v3hud.flash .h2{color:var(--red)}
+:is(#v3hud,#v4hud,#v5hud){position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;font:11px/1.7 var(--mono);color:#9a9a9a;letter-spacing:.04em;max-width:min(760px,80vw)}
+:is(#v3hud,#v4hud,#v5hud) .h1{color:#cfcfcf}:is(#v3hud,#v4hud,#v5hud) .h1 b{font-weight:400;color:#fff;border:1px solid #555;padding:0 6px}
+:is(#v3hud,#v4hud,#v5hud) .h2{color:#fff;font-size:12px;margin-top:6px}
+:is(#v3hud,#v4hud,#v5hud) .h3,:is(#v3hud,#v4hud,#v5hud) .h4{color:#777;font-size:10px}
+:is(#v3hud,#v4hud,#v5hud).flash .h2{color:var(--red)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
 .mrow .tog{width:62px}
 .mhead span{color:#7c8794;font-size:9.5px;text-align:center}
@@ -129,14 +129,14 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="box closed"><div class="sec">FX — REVERB / DELAY</div><div class="body" id="secFx"></div></div>
     <div class="box closed"><div class="sec">STRUCTURE</div><div class="body" id="secStruct"></div></div>
     <div class="box ver closed"><div class="sec" id="hLayers">LAYERS</div><div class="body" id="secLayers"></div></div>
-    <div class="box ver closed"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
+    <div class="box ver closed" id="boxLoad"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
     <div class="box ver closed"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
     <div class="box ver closed"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
     <div class="box ver closed" id="boxMorph"><div class="sec" id="hMorph">MORPH</div><div class="body" id="secMorph"></div></div>
     <div class="box closed"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box closed"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b>/<b>3</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>–<b>5</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
   </div>
 </div>
 <input type="file" id="fileIn" multiple hidden>
@@ -146,7 +146,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 <!-- standalone build of src/ — regenerate with: npm run build -->
 <script type="module">
 // src/main.js
-import * as THREE8 from "three";
+import * as THREE9 from "three";
 
 // src/util.js
 var rand = Math.random;
@@ -5190,11 +5190,432 @@ function build3(core2, VP, keep, pipeline, custom) {
   };
 }
 
+// src/versions/staged.js
+import * as THREE8 from "three";
+var AXES4 = { x: new THREE8.Vector3(1, 0, 0), y: new THREE8.Vector3(0, 1, 0), z: new THREE8.Vector3(0, 0, 1) };
+function createStaged(core2, spec) {
+  const F = spec.families, first = Object.keys(spec.presets)[0];
+  const VP = { preset: first, on: {}, layers: { grid: true, points: true, hud: true } };
+  for (const f of F) {
+    VP.on[f.key] = false;
+    VP[f.key] = {};
+    for (const p of f.params) VP[f.key][p.key] = p.def;
+  }
+  function applyPreset(name) {
+    const p = spec.presets[name];
+    VP.preset = name;
+    for (const f of F) VP.on[f.key] = !!p.on[f.key];
+    for (const [fk, vals] of Object.entries(p.set || {})) Object.assign(VP[fk], vals);
+  }
+  applyPreset(first);
+  const keep = { q: new THREE8.Quaternion() };
+  let S = null;
+  const custom = () => {
+    const p = spec.presets[VP.preset];
+    return !p || F.some((f) => !!p.on[f.key] !== VP.on[f.key]);
+  };
+  const touch = () => {
+    if (custom()) VP.preset = "custom";
+    if (S) S.state();
+    core2.syncUI();
+  };
+  const active2 = () => F.filter((f) => VP.on[f.key]);
+  const pipeline = () => {
+    const a = active2();
+    return `[${VP.preset}] -> ${a.length ? a.map((f) => `[${f.short}: ${f.params.map((p) => p.key).join(" | ")}]`).join(" + ") : "[no family]"}`;
+  };
+  const algo = [];
+  F.forEach((f, n) => {
+    algo.push({ t: "sub", label: `${n + 1} :: ${f.label}` });
+    algo.push({ t: "toggle", obj: VP.on, key: f.key, label: f.short, hint: "in pipeline", on: touch, help: `${f.desc} Switch the family in or out of the pipeline (placeholder: the algorithm is not written yet, its parameters are ready).` });
+    for (const [i, p] of f.params.entries()) algo.push({
+      t: "range",
+      obj: VP[f.key],
+      key: p.key,
+      label: `${["i", "ii", "iii", "iv"][i]}: ${p.key}`,
+      min: p.min,
+      max: p.max,
+      step: p.step,
+      dec: p.dec,
+      unit: p.unit,
+      help: p.help,
+      dim: () => !VP.on[f.key],
+      on: touch
+    });
+  });
+  const mod = {
+    id: spec.id,
+    name: spec.tag,
+    tag: spec.short || spec.tag,
+    label: spec.label,
+    params: VP,
+    state: VP,
+    accept: [],
+    load: { formats: "\u2014 (no file input yet)", accept: "", unit: "points", defaultLabel: "staged field" },
+    keys: "",
+    ui: {
+      layers: [
+        { key: "grid", label: "grid", help: "Reference grid, axes and frame." },
+        { key: "points", label: "points", help: spec.scene === "field" ? "The flat placeholder field (future relief / grains)." : "The placeholder agents (future swarm / filaments)." },
+        { key: "hud", label: "status HUD", help: `The overlay naming the active configuration (${spec.title}), flashing on /trig and /seq.` }
+      ],
+      source: [
+        {
+          t: "select",
+          label: spec.presetLabel,
+          options: Object.keys(spec.presets),
+          get: () => VP.preset,
+          set: (v) => {
+            applyPreset(v);
+            if (S) S.state();
+          },
+          help: Object.entries(spec.presets).map(([k, p]) => `${k}: ${p.desc}`).join(" \xB7 ") + ' \u2014 editing a family by hand turns it into "custom".'
+        },
+        {
+          t: "info",
+          label: "status",
+          mid: () => VP.preset === "custom" ? "custom configuration" : VP.preset,
+          get: () => "STAGED / READY",
+          help: "STAGED: the panel and the state are wired, the algorithms come in the next step."
+        },
+        { t: "info", label: spec.title, mid: pipeline, help: "Families switched into the pipeline, with their parameters." },
+        { t: "note", text: "scaffolding \u2014 the algorithms are not implemented yet; the preview only shows the configuration and the /trig /seq pulses" }
+      ],
+      algo
+    },
+    info: () => ({ name: `${VP.preset} (staged)`, count: S ? S.count() : 0 }),
+    init() {
+      S = build4(core2, spec, VP, keep, pipeline, active2);
+    },
+    update(t, a) {
+      if (S) S.update(t, a);
+    },
+    render(r, target) {
+      if (S) S.render(r, target);
+    },
+    resize(w, h, W, H2, pr) {
+      if (S) S.resize(w, h, pr);
+    },
+    onTrig(e) {
+      if (S) S.trig(e);
+    },
+    onSeq(e) {
+      if (S && !e.stream) S.seq(e);
+    },
+    onDrone() {
+    },
+    onSection() {
+    },
+    onKey(k) {
+      if (k === "c" && S) S.cut();
+    },
+    cut() {
+      if (S) S.cut();
+    },
+    orient(axis, deg) {
+      keep.q.premultiply(new THREE8.Quaternion().setFromAxisAngle(AXES4[axis], deg * Math.PI / 180));
+      if (S) S.applyOrient();
+    },
+    resetOrient() {
+      keep.q.identity();
+      if (S) S.applyOrient();
+    },
+    reset() {
+      applyPreset(first);
+      keep.q.identity();
+      if (S) {
+        S.applyOrient();
+        S.state();
+      }
+      core2.syncUI();
+    },
+    async onDrop() {
+    },
+    dispose() {
+      if (S) S.dispose();
+      S = null;
+    }
+  };
+  return mod;
+}
+function build4(core2, spec, VP, keep, pipeline, active2) {
+  const P2 = core2.P;
+  let time2 = 0;
+  const scene = new THREE8.Scene(), camera = new THREE8.PerspectiveCamera(34, 1, 0.05, 100);
+  const group = new THREE8.Group();
+  scene.add(group);
+  const orient = new THREE8.Group();
+  group.add(orient);
+  const grid = new THREE8.GridHelper(6, 30, 3815994, 1842204);
+  grid.position.y = -1.3;
+  scene.add(grid);
+  const box = new THREE8.LineSegments(new THREE8.EdgesGeometry(new THREE8.BoxGeometry(2.6, 2.6, 2.6)), new THREE8.LineBasicMaterial({ color: 2500134 }));
+  scene.add(box);
+  const N = spec.scene === "field" ? 96 * 64 : 900;
+  const base = new Float32Array(N * 3), pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  if (spec.scene === "field") {
+    for (let z = 0; z < 64; z++) for (let x = 0; x < 96; x++) {
+      const i = z * 96 + x;
+      base[i * 3] = (x / 95 - 0.5) * 2.4;
+      base[i * 3 + 1] = -0.2;
+      base[i * 3 + 2] = (z / 63 - 0.5) * 1.6;
+    }
+  } else {
+    for (let i = 0; i < N; i++) {
+      const u = rand() * 2 - 1, a = rand() * Math.PI * 2, r = 0.75 + rand() * 0.25, s = Math.sqrt(1 - u * u);
+      base[i * 3] = r * s * Math.cos(a);
+      base[i * 3 + 1] = r * u;
+      base[i * 3 + 2] = r * s * Math.sin(a);
+    }
+  }
+  pos.set(base);
+  col.fill(0.75);
+  const pg = new THREE8.BufferGeometry();
+  pg.setAttribute("position", new THREE8.BufferAttribute(pos, 3).setUsage(THREE8.DynamicDrawUsage));
+  pg.setAttribute("color", new THREE8.BufferAttribute(col, 3).setUsage(THREE8.DynamicDrawUsage));
+  const pmat = new THREE8.PointsMaterial({ size: 2 * core2.PR, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE8.AdditiveBlending, depthWrite: false });
+  const pts = new THREE8.Points(pg, pmat);
+  orient.add(pts);
+  const ringG = new THREE8.BufferGeometry(), RS = 96, rp = new Float32Array(RS * 3);
+  for (let i = 0; i < RS; i++) {
+    const a = i / RS * Math.PI * 2;
+    rp[i * 3] = Math.cos(a);
+    rp[i * 3 + 2] = Math.sin(a);
+  }
+  ringG.setAttribute("position", new THREE8.BufferAttribute(rp, 3));
+  const ringM = new THREE8.LineBasicMaterial({ color: new THREE8.Color(...RED), transparent: true, opacity: 0, blending: THREE8.AdditiveBlending });
+  const ring = new THREE8.LineLoop(ringG, ringM);
+  ring.position.y = -0.2;
+  orient.add(ring);
+  const tracer = new THREE8.Line(
+    new THREE8.BufferGeometry().setFromPoints([new THREE8.Vector3(-1.2, -0.2, 0), new THREE8.Vector3(1.2, -0.2, 0)]),
+    new THREE8.LineBasicMaterial({ color: 16777215, transparent: true, opacity: 0, blending: THREE8.AdditiveBlending })
+  );
+  orient.add(tracer);
+  const hud = document.createElement("div");
+  hud.id = spec.id + "hud";
+  hud.innerHTML = `<div class="h1">${spec.label} \u2014 <b>STAGED / READY</b></div><div class="h2"></div><div class="h3"></div><div class="h4"></div>`;
+  document.body.appendChild(hud);
+  const fx = { flash: 0, ring: 0, ringR: 0, pulse: 0, seq: 0, sparks: [] };
+  function state() {
+    hud.querySelector(".h2").textContent = `${spec.title}: ${pipeline()}`;
+    const a = active2();
+    hud.querySelector(".h3").textContent = a.length ? a.map((f) => `${f.short} ` + f.params.map((p) => `${p.key}=${+VP[f.key][p.key].toFixed(3)}`).join(" ")).join(" \xB7 ") : "no family in the pipeline";
+  }
+  const hudLine = (addr, e) => {
+    hud.querySelector(".h4").textContent = `${addr}  ${e.intensity.toFixed(2)}  ${e.pan < -0.3 ? "L" : e.pan > 0.3 ? "R" : "C"}`;
+  };
+  function trig(e) {
+    fx.flash = Math.max(fx.flash, Math.max(0.4, e.intensity));
+    fx.pulse = Math.max(fx.pulse, e.intensity);
+    fx.ring = 1;
+    fx.ringR = 0.05;
+    ring.position.x = (rand() - 0.5) * 1.6;
+    ring.position.z = (rand() - 0.5) * 1;
+    hudLine("/trig", e);
+    if (e.accent && P2.camCut) cut();
+  }
+  function seq(e) {
+    fx.seq = 1;
+    fx.flash = Math.max(fx.flash, 0.45 * e.intensity);
+    tracer.position.z = (rand() - 0.5) * 1.5;
+    for (let k = 0; k < 6; k++) fx.sparks.push({ i: rand() * N | 0, a: 1 });
+    if (fx.sparks.length > 60) fx.sparks.splice(0, fx.sparks.length - 60);
+    hudLine("/seq", e);
+  }
+  const CAM = { th: 0.6, el: 0.35, r: 5.4, tCut: -9 };
+  function cut() {
+    if (time2 - CAM.tCut < 0.7) return;
+    CAM.th = rand() * 6.28;
+    CAM.el = pick([0.1, 0.35, 0.7, 1.1]);
+    CAM.r = pick([3.8, 5.4, 7]);
+    CAM.tCut = time2;
+  }
+  function applyOrient() {
+    orient.quaternion.copy(keep.q);
+  }
+  function update(t, a) {
+    const dt = a.dt;
+    time2 = t;
+    const e = (s) => Math.exp(-dt / s);
+    fx.flash *= e(0.12);
+    fx.pulse *= e(0.18);
+    fx.seq *= e(0.2);
+    fx.ring *= e(0.6);
+    fx.ringR += dt * 1.6;
+    for (let i = 0; i < N; i++) {
+      const o = i * 3;
+      if (spec.scene === "field") {
+        pos[o + 1] = base[o + 1] + fx.pulse * 0.05 * Math.sin(base[o] * 9 + t * 6) * Math.max(0, 1 - Math.hypot(base[o] - ring.position.x, base[o + 2] - ring.position.z) / (fx.ringR + 0.3));
+      } else {
+        const k = 1 + fx.pulse * 0.12, w = 0.015 * Math.sin(t * 0.8 + i);
+        pos[o] = base[o] * k + w;
+        pos[o + 1] = base[o + 1] * k;
+        pos[o + 2] = base[o + 2] * k - w;
+      }
+      const c = 0.55 + 0.35 * fx.flash;
+      col[o] = col[o + 1] = col[o + 2] = c;
+    }
+    for (const s of fx.sparks) {
+      s.a *= e(0.25);
+      const o = s.i * 3;
+      col[o] = Math.max(col[o], s.a * 1.4);
+      col[o + 1] *= 1 - s.a * 0.9;
+      col[o + 2] *= 1 - s.a * 0.9;
+    }
+    fx.sparks = fx.sparks.filter((s) => s.a > 0.02);
+    pg.attributes.position.needsUpdate = pg.attributes.color.needsUpdate = true;
+    ring.scale.setScalar(fx.ringR);
+    ringM.opacity = spec.scene === "field" ? fx.ring : 0;
+    tracer.material.opacity = spec.scene === "field" ? fx.seq * 0.9 : 0;
+    const Ly = VP.layers;
+    grid.visible = box.visible = Ly.grid;
+    pts.visible = Ly.points;
+    hud.style.display = Ly.hud ? "" : "none";
+    hud.style.opacity = 0.55 + 0.45 * Math.min(1, fx.flash * 1.5);
+    hud.classList.toggle("flash", fx.flash > 0.5);
+    group.rotation.y += dt * 0.06 * P2.spin;
+    const Nv = core2.nav;
+    CAM.th += 0.05 * dt * P2.orbit;
+    const el = clamp(CAM.el + Nv.pitch, -1.5, 1.5), th = CAM.th + Nv.yaw, r = CAM.r * Nv.zoom, ce = Math.cos(el);
+    camera.position.set(Math.sin(th) * ce * r, Math.sin(el) * r, Math.cos(th) * ce * r);
+    camera.lookAt(0, 0, 0);
+    camera.translateX(-Nv.panX * r);
+    camera.translateY(Nv.panY * r);
+  }
+  function render2(renderer2, target) {
+    renderer2.setRenderTarget(target);
+    renderer2.render(scene, camera);
+  }
+  function resize2(w, h, pr) {
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    pmat.size = 2 * pr;
+  }
+  function dispose() {
+    scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+    hud.remove();
+  }
+  applyOrient();
+  state();
+  return { update, render: render2, resize: resize2, trig, seq, cut, applyOrient, state, count: () => N, dispose };
+}
+
+// src/versions/v4_kolgen_field.js
+var V4_ALGOS = [
+  { key: "topo", short: "TOPO", label: "Topographie & Ondes", desc: "Relief and seismic waves: an fBm terrain, a wave front fired by /trig, faults that shear the ground.", params: [
+    { key: "relief_fbm", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "Height of the fBm relief (fractal noise terrain). 0 = flat plate." },
+    { key: "wave_front_trig", min: 0, max: 1, step: 0.01, dec: 2, def: 0.6, help: "Strength of the seismic wave front each /trig sends across the terrain." },
+    { key: "fault_shear", min: 0, max: 1, step: 0.01, dec: 2, def: 0.2, help: "How far the terrain slides along its fault lines (shear offset)." }
+  ] },
+  { key: "iso", short: "ISO", label: "Isolignes & Traceurs", desc: "Contour lines of the relief, stacked in time like a seismograph waterfall, drifting with the signal.", params: [
+    { key: "contour_steps", min: 2, max: 64, step: 1, dec: 0, def: 16, help: "Number of isolines cut through the relief." },
+    { key: "time_waterfall", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "How many past traces are kept and offset in depth (time waterfall)." },
+    { key: "signal_drift", min: 0, max: 1, step: 0.01, dec: 2, def: 0.3, help: "How much the audio signal bends the traces as they scroll." }
+  ] },
+  { key: "grain", short: "GRAIN", label: "Mati\xE8re Granulaire / Poussi\xE8re", desc: "Dust and grains resting on the ground, held by friction, thrown up in bursts.", params: [
+    { key: "grain_density", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "Amount of grains / dust particles." },
+    { key: "friction_floor", min: 0, max: 1, step: 0.01, dec: 2, def: 0.6, help: "Friction of the ground: high = grains settle fast, low = they slide and drift." },
+    { key: "scatter_burst", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "How hard a /trig throws the grains up." }
+  ] },
+  { key: "fb", short: "FB", label: "Feedback / Instabilit\xE9", desc: "Instability: the image clips past a threshold and its phase is modulated (feedback).", params: [
+    { key: "threshold_clip", min: 0, max: 1, step: 0.01, dec: 2, def: 0.7, help: "Level above which the field clips into hard white / black." },
+    { key: "phase_modulation", min: 0, max: 1, step: 0.01, dec: 2, def: 0.25, help: "Amount of phase modulation fed back into the field (wobble, drift)." }
+  ] }
+];
+var V4_PRESETS = {
+  Seismik_Wave: {
+    desc: "relief / grid + seismic wave propagation + tracer",
+    on: { topo: true, iso: true },
+    set: { topo: { relief_fbm: 0.55, wave_front_trig: 0.85, fault_shear: 0.15 }, iso: { contour_steps: 12, time_waterfall: 0.3, signal_drift: 0.5 } }
+  },
+  Dust_Field: {
+    desc: "granular matter / dust + shear / faults + noise",
+    on: { grain: true, topo: true, fb: true },
+    set: { topo: { relief_fbm: 0.25, wave_front_trig: 0.3, fault_shear: 0.7 }, grain: { grain_density: 0.8, friction_floor: 0.45, scatter_burst: 0.75 }, fb: { threshold_clip: 0.8, phase_modulation: 0.15 } }
+  },
+  Trace_Isoline: {
+    desc: "isolines / time-shifted curves + signal modulation",
+    on: { iso: true, fb: true },
+    set: { iso: { contour_steps: 32, time_waterfall: 0.85, signal_drift: 0.65 }, fb: { threshold_clip: 0.6, phase_modulation: 0.5 } }
+  }
+};
+function createV4(core2) {
+  return createStaged(core2, {
+    id: "v4",
+    tag: "kolgen_field",
+    short: "kolgen",
+    label: "v4 :: kolgen_field",
+    title: "ACTIVE_V4",
+    presetLabel: "V4_PRESET",
+    scene: "field",
+    families: V4_ALGOS,
+    presets: V4_PRESETS
+  });
+}
+
+// src/versions/v5_bayle_morph.js
+var V5_ALGOS = [
+  { key: "agents", short: "AGENTS", label: "Multi-Agents & Collectif", desc: "A swarm: agents hold together, keep apart and are pulled by an attractor field.", params: [
+    { key: "cohesion_align", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "How much each agent steers towards and aligns with its neighbours." },
+    { key: "separation_force", min: 0, max: 1, step: 0.01, dec: 2, def: 0.4, help: "How hard agents push each other away when too close." },
+    { key: "attractor_field", min: 0, max: 1, step: 0.01, dec: 2, def: 0.3, help: "Pull of the attractor points that shape the swarm." }
+  ] },
+  { key: "growth", short: "GROWTH", label: "Croissance & Filaments", desc: "Differential growth: filaments split into branches and leave fading trails under tension.", params: [
+    { key: "branch_split", min: 0, max: 1, step: 0.01, dec: 2, def: 0.35, help: "Chance that a growing filament splits into a new branch." },
+    { key: "trail_decay", min: 0, max: 1, step: 0.01, dec: 2, def: 0.6, help: "How fast the trails fade (0 = they stay, 1 = gone almost at once)." },
+    { key: "filament_tension", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "Stiffness of the filaments: low = organic folds, high = taut lines." }
+  ] },
+  { key: "fields", short: "FIELDS", label: "Champs & Cycle de Vie", desc: "Force fields with a life cycle: vortices, particles born and dissipating, drag.", params: [
+    { key: "vortex_curl", min: 0, max: 1, step: 0.01, dec: 2, def: 0.4, help: "Strength of the swirling curl field." },
+    { key: "spawn_dissipation", min: 0, max: 1, step: 0.01, dec: 2, def: 0.5, help: "Birth / death rate: high = short-lived particles constantly renewed." },
+    { key: "damping_drag", min: 0, max: 1, step: 0.01, dec: 2, def: 0.3, help: "Drag slowing everything down (viscosity of the medium)." }
+  ] },
+  { key: "audio", short: "AUDIO", label: "Couplage Morphologique Audio", desc: "How the sound shapes the forms: envelope breathing, frequency bands, mutations on impulses.", params: [
+    { key: "env_follower", min: 0, max: 1, step: 0.01, dec: 2, def: 0.6, help: "How much the audio envelope (loudness) makes the forms breathe." },
+    { key: "freq_band_split", min: 1, max: 8, step: 1, dec: 0, def: 3, help: "Number of frequency bands, each driving a part of the system." },
+    { key: "impulse_mutation", min: 0, max: 1, step: 0.01, dec: 2, def: 0.4, help: "How much each /trig mutates the rules (sudden change of behaviour)." }
+  ] }
+];
+var V5_PRESETS = {
+  Swarm_Morph: {
+    desc: "multi-agents / cohesion-separation + response to bands / transients",
+    on: { agents: true, audio: true },
+    set: { agents: { cohesion_align: 0.65, separation_force: 0.45, attractor_field: 0.4 }, audio: { env_follower: 0.5, freq_band_split: 4, impulse_mutation: 0.6 } }
+  },
+  Growth_Trails: {
+    desc: "differential growth / organic filaments and trails",
+    on: { growth: true, fields: true },
+    set: { growth: { branch_split: 0.45, trail_decay: 0.35, filament_tension: 0.4 }, fields: { vortex_curl: 0.25, spawn_dissipation: 0.3, damping_drag: 0.5 } }
+  },
+  Pulse_System: {
+    desc: "modulated force fields + life cycle + breathing by the audio envelope",
+    on: { fields: true, audio: true },
+    set: { fields: { vortex_curl: 0.6, spawn_dissipation: 0.7, damping_drag: 0.25 }, audio: { env_follower: 0.85, freq_band_split: 2, impulse_mutation: 0.3 } }
+  }
+};
+function createV5(core2) {
+  return createStaged(core2, {
+    id: "v5",
+    tag: "bayle_morph",
+    short: "bayle",
+    label: "v5 :: bayle_morph",
+    title: "ACTIVE_V5",
+    presetLabel: "V5_PRESET",
+    scene: "swarm",
+    families: V5_ALGOS,
+    presets: V5_PRESETS
+  });
+}
+
 // src/versions/index.js
-var VERSION_FACTORIES = [createV1, createV2, createV3];
+var VERSION_FACTORIES = [createV1, createV2, createV3, createV4, createV5];
 
 // src/main.js
-var BUILD = "3.3";
+var BUILD = "3.4";
 var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 var AUDIO_EXT = ["wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "aif", "aiff", "opus", "webm"];
 var AUDIO_ACCEPT = AUDIO_EXT.map((e) => "." + e).join(",") + ",audio/*";
@@ -5228,11 +5649,11 @@ var P = {
 };
 var keys = { S: false };
 var engine = new AudioEngine(P);
-var renderer = new THREE8.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
-renderer.outputColorSpace = THREE8.LinearSRGBColorSpace;
+var renderer = new THREE9.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance" });
+renderer.outputColorSpace = THREE9.LinearSRGBColorSpace;
 renderer.setClearColor(0, 1);
-var rtOut = new THREE8.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE8.LinearFilter, magFilter: THREE8.LinearFilter });
-var rtPrev = new THREE8.WebGLRenderTarget(4, 4, { minFilter: THREE8.LinearFilter, magFilter: THREE8.LinearFilter });
+var rtOut = new THREE9.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE9.LinearFilter, magFilter: THREE9.LinearFilter });
+var rtPrev = new THREE9.WebGLRenderTarget(4, 4, { minFilter: THREE9.LinearFilter, magFilter: THREE9.LinearFilter });
 var copyPass = fullscreenPass({ tIn: { value: null } }, `uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tIn, vUv); }`);
 var final = fullscreenPass(
   { tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 }, uGl: { value: 0 }, uSeed: { value: 0 }, uFade: { value: 1 }, tPrev: { value: null }, uX: { value: -1 }, uXS: { value: 0.75 } },
@@ -5624,7 +6045,7 @@ function syncUI() {
   for (const s of [...staticUI, ...versionUI]) for (const f of s.ctl) f();
 }
 var core = {
-  THREE: THREE8,
+  THREE: THREE9,
   renderer,
   engine,
   P,
@@ -5859,7 +6280,7 @@ staticUI = [
   render($("secOsc"), OSC_UI, P)
 ];
 function loadUI(v) {
-  const other = ORDER.filter((id) => id !== v.id).map((id) => `${id}: ${VERSIONS[id].load.formats}`).join(" \xB7 ");
+  const other = ORDER.filter((id) => id !== v.id && VERSIONS[id].accept.length).map((id) => `${id}: ${VERSIONS[id].load.formats}`).join(" \xB7 ");
   return [
     {
       t: "info",
@@ -5967,6 +6388,7 @@ function buildVersionUI(v) {
     render($("secMorph"), v.morph ? morphUI(v) : [], P.morph)
   ];
   $("boxMorph").style.display = v.morph ? "" : "none";
+  $("boxLoad").style.display = v.accept.length ? "" : "none";
   $("hMorph").textContent = `MORPH \u2014 ${v.id}`;
   $("hLayers").textContent = `LAYERS \u2014 ${v.id}`;
   $("hSource").textContent = `3D SOURCE \u2014 ${v.id}`;
@@ -6229,7 +6651,7 @@ function routeFiles(list) {
   const target = reads3d(active) ? active : ORDER.map((id) => VERSIONS[id]).find(reads3d);
   if (!target) {
     note("! load: unsupported file");
-    dropUI("busy", "UNSUPPORTED FILE", ORDER.map((id) => `${id}: ${VERSIONS[id].load.formats}`).join("   \xB7   ") + "   \xB7   audio: wav mp3 ogg flac m4a");
+    dropUI("busy", "UNSUPPORTED FILE", ORDER.filter((id) => VERSIONS[id].accept.length).map((id) => `${id}: ${VERSIONS[id].load.formats}`).join("   \xB7   ") + "   \xB7   audio: wav mp3 ogg flac m4a");
     setTimeout(() => dropUI(null), 2400);
     return;
   }

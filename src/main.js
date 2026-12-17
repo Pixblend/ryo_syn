@@ -8,7 +8,7 @@ import { fullscreenPass, quadCam } from './shared.js';
 import { VERSION_FACTORIES } from './versions/index.js';
 import { Library } from './library.js';
 
-const BUILD = '3.3';
+const BUILD = '3.4';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const AUDIO_EXT = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aif', 'aiff', 'opus', 'webm'];
 const AUDIO_ACCEPT = AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*';
@@ -362,7 +362,7 @@ staticUI = [
 
 /* ── per-version sections: 3D load, 3D source, algorithm ─────────── */
 function loadUI(v) {
-  const other = ORDER.filter(id => id !== v.id).map(id => `${id}: ${VERSIONS[id].load.formats}`).join(' · ');
+  const other = ORDER.filter(id => id !== v.id && VERSIONS[id].accept.length).map(id => `${id}: ${VERSIONS[id].load.formats}`).join(' · ');
   return [
     { t: 'info', label: 'source', mid: () => v.info().name, get: () => fmtK(v.info().count),
       help: `What ${v.id} is drawing now, and its number of ${v.load.unit}.` },
@@ -408,6 +408,7 @@ function buildVersionUI(v) {
     render($('secLoad'), loadUI(v), v.params), render($('secSource'), v.ui.source, v.params), render($('secAlgo'), v.ui.algo, v.params),
     render($('secMorph'), v.morph ? morphUI(v) : [], P.morph)];
   $('boxMorph').style.display = v.morph ? '' : 'none';
+  $('boxLoad').style.display = v.accept.length ? '' : 'none';   // staged versions read no file yet
   $('hMorph').textContent = `MORPH — ${v.id}`;
   $('hLayers').textContent = `LAYERS — ${v.id}`;
   $('hSource').textContent = `3D SOURCE — ${v.id}`;
@@ -586,7 +587,7 @@ function routeFiles(list) {
   const target = reads3d(active) ? active : ORDER.map(id => VERSIONS[id]).find(reads3d);
   if (!target) {
     note('! load: unsupported file');
-    dropUI('busy', 'UNSUPPORTED FILE', ORDER.map(id => `${id}: ${VERSIONS[id].load.formats}`).join('   ·   ') + '   ·   audio: wav mp3 ogg flac m4a');
+    dropUI('busy', 'UNSUPPORTED FILE', ORDER.filter(id => VERSIONS[id].accept.length).map(id => `${id}: ${VERSIONS[id].load.formats}`).join('   ·   ') + '   ·   audio: wav mp3 ogg flac m4a');
     setTimeout(() => dropUI(null), 2400);
     return;
   }

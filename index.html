@@ -31,7 +31,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 #cap{position:fixed;left:12px;bottom:10px;color:#5d5d5d;font-size:10px;z-index:5;pointer-events:none}
 #cap span{color:#8c8c8c}
 </style>
-<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 / 2 / 3 switch between v1 :: syn_mesh, v2 :: ryo_3dgs and v3 :: topo_lab · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
+<div id="hint"><b>[ INITIALIZE ENGINE ]</b>headphones or good speakers recommended<br>1 – 5 switch between v1 :: syn_mesh, v2 :: ryo_3dgs, v3 :: topo_lab, v4 :: kolgen_field and v5 :: bayle_morph · drop 3D files or audio samples anywhere<br><small>contains strobe flashes — can be turned off (strobe)</small></div>
 <div id="cap"><span>ryo_syn <i id="build" style="font-style:normal"></i></span> — <span id="capVer"></span> — audiovisual study after Ryoichi Kurokawa · three.js r170 / web audio</div>
 
 <style>
@@ -67,11 +67,11 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .dim{color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad{padding:2px 8px}
 .off{opacity:.32}
-#v3hud{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;font:11px/1.7 var(--mono);color:#9a9a9a;letter-spacing:.04em;max-width:min(760px,80vw)}
-#v3hud .h1{color:#cfcfcf}#v3hud .h1 b{font-weight:400;color:#fff;border:1px solid #555;padding:0 6px}
-#v3hud .h2{color:#fff;font-size:12px;margin-top:6px}
-#v3hud .h3,#v3hud .h4{color:#777;font-size:10px}
-#v3hud.flash .h2{color:var(--red)}
+:is(#v3hud,#v4hud,#v5hud){position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;font:11px/1.7 var(--mono);color:#9a9a9a;letter-spacing:.04em;max-width:min(760px,80vw)}
+:is(#v3hud,#v4hud,#v5hud) .h1{color:#cfcfcf}:is(#v3hud,#v4hud,#v5hud) .h1 b{font-weight:400;color:#fff;border:1px solid #555;padding:0 6px}
+:is(#v3hud,#v4hud,#v5hud) .h2{color:#fff;font-size:12px;margin-top:6px}
+:is(#v3hud,#v4hud,#v5hud) .h3,:is(#v3hud,#v4hud,#v5hud) .h4{color:#777;font-size:10px}
+:is(#v3hud,#v4hud,#v5hud).flash .h2{color:var(--red)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;align-items:center;padding:1px 8px}
 .mrow .tog{width:62px}
 .mhead span{color:#7c8794;font-size:9.5px;text-align:center}
@@ -129,14 +129,14 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="box closed"><div class="sec">FX — REVERB / DELAY</div><div class="body" id="secFx"></div></div>
     <div class="box closed"><div class="sec">STRUCTURE</div><div class="body" id="secStruct"></div></div>
     <div class="box ver closed"><div class="sec" id="hLayers">LAYERS</div><div class="body" id="secLayers"></div></div>
-    <div class="box ver closed"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
+    <div class="box ver closed" id="boxLoad"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
     <div class="box ver closed"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
     <div class="box ver closed"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
     <div class="box ver closed" id="boxMorph"><div class="sec" id="hMorph">MORPH</div><div class="body" id="secMorph"></div></div>
     <div class="box closed"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box closed"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>
-    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>/<b>2</b>/<b>3</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
+    <div class="keys"><b>SPACE</b> /trig · <b>S</b> hold stretch / slit-scan · <b>I</b> invert · <b>1</b>–<b>5</b> version<br><b>C</b> camera cut · <b>O</b> / <b>⇧O</b> rotate X · mouse: drag orbit · wheel zoom · right-drag pan · <span id="vKeys"></span><b>H</b> hide panel</div>
   </div>
 </div>
 <input type="file" id="fileIn" multiple hidden>
