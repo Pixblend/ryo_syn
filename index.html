@@ -96,6 +96,8 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
 .btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;padding:3px 8px}
 .btns button{padding:4px 0;font:inherit;font-size:10px;color:#cfcfcf;background:#111;border:1px solid #444;cursor:pointer;white-space:nowrap;overflow:hidden}
 .btns button:hover{border-color:#bbb;color:#fff}
+.btns.wrap{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.btns button[aria-pressed=true]{color:#000;background:#ececec;border-color:#ececec;box-shadow:inset 3px 0 0 var(--red)}
 .dropzone{margin:4px 8px;padding:9px 6px;text-align:center;color:#8d8d8d;border:1px dashed #666;cursor:pointer;font-size:10px}
 .dropzone b{display:block;color:#e8e8e8;font-weight:400;letter-spacing:.06em;margin-bottom:2px}
 .dropzone:hover,.dropzone.hot{border-color:#ddd;color:#fff;background:rgba(255,255,255,.04)}
@@ -130,6 +132,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;backgroun
     <div class="box ver closed"><div class="sec">3D LOAD</div><div class="body" id="secLoad"></div></div>
     <div class="box ver closed"><div class="sec" id="hSource">3D SOURCE</div><div class="body" id="secSource"></div></div>
     <div class="box ver closed"><div class="sec" id="hAlgo">ALGORITHM</div><div class="body" id="secAlgo"></div></div>
+    <div class="box ver closed" id="boxMorph"><div class="sec" id="hMorph">MORPH</div><div class="body" id="secMorph"></div></div>
     <div class="box closed"><div class="sec">CAMERA &amp; ORIENTATION</div><div class="body" id="secCam"></div></div>
     <div class="box closed"><div class="sec">LOOK</div><div class="body" id="secLook"></div></div>
     <div class="box closed"><div class="sec">OSC</div><div class="body" id="secOsc"></div></div>

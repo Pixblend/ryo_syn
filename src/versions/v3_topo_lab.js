@@ -7,11 +7,11 @@
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { rand, pick, clamp, lerp, fmtK, extOf } from '../util.js';
-import { RED, buildBust } from '../shared.js';
-import { MESH_EXT, loadMeshFiles, prepareMeshGeometry } from '../loaders/meshLoader.js';
+import { RED } from '../shared.js';
+import { MESH_EXT, loadMeshFiles } from '../loaders/meshLoader.js';
+import { Library, IMG_EXT, isImage, readImage, entryGeometry, sortY } from '../library.js';
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
-const IMG_EXT = ['png', 'jpg', 'jpeg', 'webp'];
 const MAX_PTS = 20000;          // point buffer (A.3 trail max)
 const LINK_PTS = 3000;          // points fed to the link algorithms (stride subsample above this)
 const MAX_KNN = LINK_PTS * 8, MAX_HULL = 24000, MAX_MST = LINK_PTS;
@@ -48,7 +48,7 @@ export function createV3(core) {
     layers: { grid: true, points: true, knn: true, hull: true, mst: true, hud: true },
   };
   // GPU-free sources: they survive version switches
-  const keep = { q: new THREE.Quaternion(), mesh: null, meshName: '', img: null, imgName: '', bust: null };
+  const keep = { q: new THREE.Quaternion(), cur: 0, geo: new Map() };   // current library source; CPU-only geometries per source
   let S = null, loading = false;
   const pipeline = () => {
     const links = Object.keys(B_LINK).filter(k => VP.b[k]).map(k => `${B_LINK[k].id}: ${B_LINK[k].name}`);
@@ -59,12 +59,12 @@ export function createV3(core) {
   const dimA = id => () => VP.a !== id;
   const dimB = k => () => !VP.b[k];
   const R = (obj, key, label, min, max, step, dec, help, dim) => ({ t: 'range', obj, key, label, min, max, step, dec, help, dim, on: touch });
-  const srcName = () => VP.a === 'A.1' || VP.a === 'A.4' ? (keep.meshName || 'procedural bust') : VP.a === 'A.2' ? (keep.imgName || 'bust depth render') : VP.A3.attractor;
+  const srcName = () => VP.a === 'A.3' ? VP.A3.attractor : (VP.a === 'A.2' && Library.get(keep.cur).kind !== 'image' ? 'depth render of ' : '') + Library.get(keep.cur).name;
 
   const mod = {
     id: 'v3', name: 'topo_lab', tag: 'topo_lab', label: 'v3 :: topo_lab',
     params: VP, accept: [...MESH_EXT, ...IMG_EXT],
-    load: { formats: 'obj glb gltf ply stl (A.1 / A.4) · png jpg webp depth map (A.2)', accept: '.glb,.gltf,.bin,.obj,.ply,.stl,.png,.jpg,.jpeg,.webp', unit: 'points', defaultLabel: 'procedural bust' },
+    load: { formats: 'obj glb gltf ply stl (A.1 / A.4) · images as depth maps (A.2)', accept: '.glb,.gltf,.bin,.obj,.ply,.stl,' + IMG_EXT.map(e => '.' + e).join(','), unit: 'points', defaultLabel: 'procedural bust' },
     keys: '',
     state: VP,
     ui: {
@@ -114,7 +114,12 @@ export function createV3(core) {
       ],
     },
     info: () => ({ name: `${A_GEN[VP.a].name} — ${srcName()}`, count: S ? S.count() : 0 }),
-    init() { S = build(core, VP, keep, pipeline); },
+    morph: {
+      to(id) { if (S) S.morphTo(id); else keep.cur = id; core.syncUI(); },
+      target: () => S ? S.morphTarget() : keep.cur,
+      status: () => S ? S.morphStatus() : Library.get(keep.cur).name,
+    },
+    init() { S = build(core, VP, keep, pipeline, custom); },
     update(t, a) { if (S) S.update(t, a); },
     render(r, target) { if (S) S.render(r, target); },
     resize(w, h, W, H, pr) { if (S) S.resize(w, h, W, H, pr); },
@@ -126,28 +131,26 @@ export function createV3(core) {
     resetOrient() { keep.q.identity(); if (S) S.applyOrient(); },
     reset() {
       VP.preset = 'LiDAR_Surface'; VP.a = 'A.1'; Object.assign(VP.b, PRESETS.LiDAR_Surface.b);
-      keep.mesh = null; keep.meshName = ''; keep.img = null; keep.imgName = ''; keep.q.identity();
+      keep.cur = 0; keep.q.identity();
       if (S) { S.applyOrient(); S.sources(); S.state(); } core.syncUI();
     },
-    async onDrop(files) {
+    async onDrop(files) {   // into the shared library, then a morph (or a cut) brings it in
       if (loading) return;
-      const imgs = files.filter(f => IMG_EXT.includes(extOf(f.name)));
-      const meshes = files.filter(f => !imgs.includes(f));
+      const imgs = files.filter(isImage), meshes = files.filter(f => !isImage(f));
       loading = true;
       try {
+        let e;
         if (meshes.length) {
           const t0 = performance.now();
           const r = await loadMeshFiles(meshes, { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) });
-          keep.mesh = prepareMeshGeometry(r.src, r.rot); keep.meshName = r.name;
-          if (VP.a !== 'A.4') VP.a = 'A.1';
-          core.note(`/load  ${r.name} → ${VP.a} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-        } else if (imgs.length) {
-          keep.img = await readLuma(imgs[0]); keep.imgName = imgs[0].name; VP.a = 'A.2';
-          core.note(`/load  ${imgs[0].name} → A.2 ${keep.img.w}×${keep.img.h}`);
+          e = Library.addMesh(r);
+          core.note(`/load  ${r.name} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
         }
-        if (custom()) VP.preset = 'custom';
+        for (const f of imgs) { e = Library.addImage(await readImage(f), f.name); core.note(`/load  image ${f.name} → A.2`); }
         core.dropUI(null);
-        if (S) { S.sources(); S.state(); }
+        core.rebuildUI();
+        if (e) { if (S) S.morphTo(e.id, !core.P.morph.onLoad); else { keep.cur = e.id; VP.a = e.kind === 'image' ? 'A.2' : VP.a === 'A.3' ? 'A.1' : VP.a; } }
+        if (custom()) VP.preset = 'custom';
       } catch (err) {
         console.error(err);
         const m = String(err && err.message || err);
@@ -159,18 +162,6 @@ export function createV3(core) {
     dispose() { if (S) S.dispose(); S = null; },
   };
   return mod;
-}
-
-/* ── image → luma grid (A.2) ───────────────────────────────────────── */
-async function readLuma(file) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 200 / Math.max(bmp.width, bmp.height));
-  const w = Math.max(2, Math.round(bmp.width * k)), h = Math.max(2, Math.round(bmp.height * k));
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0, w, h); bmp.close && bmp.close();
-  const d = cx.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) L[i] = (.2126 * d[i * 4] + .7152 * d[i * 4 + 1] + .0722 * d[i * 4 + 2]) / 255 * (d[i * 4 + 3] / 255);
-  return { w, h, L };
 }
 
 /* ── 3D simplex noise (Gustavson), used for the curl field ─────────── */
@@ -381,7 +372,7 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`;
 
-function build(core, VP, keep, pipeline) {
+function build(core, VP, keep, pipeline, custom) {
   const P = core.P;
   let time = 0, dt = 0;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, .05, 100);
@@ -443,19 +434,75 @@ function build(core, VP, keep, pipeline) {
   /* generator state */
   const G = { n: 0, dirty: true, linkDirty: true, tGen: -9, tLink: -9, ms: 0, kick: 0, flash: 0, seq: 0, hullFlash: 0, pulseT: -9, scanT: -9,
     sig: '', attr: null, ap: [0, 0, 0], head: 0, filled: 0, visc: 0, life: new Float32Array(CURL_N), seedN: 0, seed: null, norm: { c: new THREE.Vector3(), s: 1, tc: new THREE.Vector3(), ts: 1 }, lastA: '' };
-  function meshSrc() {
-    if (keep.mesh) return keep.mesh.g;
-    if (!keep.bust) keep.bust = buildBust().g;
-    return keep.bust;
+  function meshSrc(id = keep.cur) {   // geometry of a library source (an image gives its luma point cloud)
+    if (!Library.entries.some(e => e.id === id)) id = 0;
+    let r = keep.geo.get(id);
+    if (!r) { r = entryGeometry(Library.get(id)); keep.geo.set(id, r); }
+    return r.g;
   }
   function sources() { G.seed = null; G.sig = ''; G.lastA = ''; }
-  function genA1() {
-    const target = Math.round(lerp(400, 12000, VP.A1.surface_density));
-    G.n = sampleSurface(meshSrc(), Math.min(MAX_PTS, target), VP.A1.min_radius, pos);
+  const sigOf = A => A === 'A.1' ? `1:${keep.cur}:${VP.A1.surface_density}:${VP.A1.min_radius}` : `2:${keep.cur}:${VP.A2.z_extrusion}:${VP.A2.luma_culling}`;
+
+  /* MORPH: every point travels from the current cloud to what the target generator makes of a library source */
+  const MO = { on: false, t: 0, to: 0, a: 'A.1', nFrom: 0, nTo: 0, from: new Float32Array(MAX_PTS * 3), dst: new Float32Array(MAX_PTS * 3), d: new Float32Array(MAX_PTS), r: new Float32Array(MAX_PTS) };
+  for (let i = 0; i < MAX_PTS; i++) MO.r[i] = rand();
+  const MW = .5;
+  function morphTo(id, instant) {
+    if (!Library.entries.some(e => e.id === id)) id = 0;
+    const e = Library.get(id);
+    const tg = e.kind === 'image' ? 'A.2' : VP.a === 'A.3' ? 'A.1' : VP.a;   // the generator that will run on the target
+    // start: the cloud on screen, in normalised space
+    let n = G.n;
+    if (MO.on) { stepMorph(true); n = MO.nTo; }
+    const s = VP.a === 'A.3' && !MO.on && G.norm.s > 0 ? G.norm.s : 1, c = VP.a === 'A.3' && !MO.on ? G.norm.c : null;
+    const from = new Float32Array(Math.max(1, n) * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) from[i * 3 + k] = c ? (pos[i * 3 + k] - c.getComponent(k)) * s : pos[i * 3 + k];
+    keep.cur = id;
+    const prevA = VP.a; VP.a = tg;
+    const tmp = new Float32Array(MAX_PTS * 3);
+    const nTo = tg === 'A.1' ? genA1(tmp, id) : tg === 'A.2' ? genA2(tmp, id) : sampleSurface(meshSrc(id), CURL_N, .012, tmp);
+    if (custom()) VP.preset = 'custom';
+    if (instant || core.P.morph.time < .21 || n < 2) { MO.on = false; pos.set(tmp.subarray(0, nTo * 3)); finishMorph(tg, nTo, prevA); return; }
+    MO.from.set(sortY(from, n)); MO.nFrom = n;
+    MO.dst.set(sortY(tmp, nTo)); MO.nTo = nTo;
+    let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < nTo; i++) { x0 = Math.min(x0, MO.dst[i * 3]); x1 = Math.max(x1, MO.dst[i * 3]); }
+    const dir = rand() < .5;
+    for (let i = 0; i < nTo; i++) { const u = (MO.dst[i * 3] - x0) / (x1 - x0 || 1); MO.d[i] = clamp((dir ? u : 1 - u) * .8 + rand() * .2, 0, 1); }
+    MO.on = true; MO.t = 0; MO.to = id; MO.a = tg;
+    pU.uTrail.value = 0; inner.position.set(0, 0, 0); inner.scale.setScalar(1);
+    core.glitch(.5 + .5 * core.P.morph.stretch);
+    state(); core.syncUI();
   }
-  function genA2() {
-    let d = keep.img;
-    if (!d) { const g = meshSrc(); if (!g.userData.depth) g.userData.depth = bustDepth(g); d = g.userData.depth; }
+  function stepMorph(freeze) {
+    if (!freeze) MO.t = Math.min(1, MO.t + dt / Math.max(.2, core.P.morph.time));
+    const st = core.P.morph.stretch, F = MO.from, D = MO.dst, nf = MO.nFrom;
+    for (let i = 0; i < MO.nTo; i++) {
+      const l = clamp((MO.t - MO.d[i] * (1 - MW)) / MW, 0, 1), e = l * l * (3 - 2 * l), m = Math.sin(Math.PI * l);
+      const j = Math.min(nf - 1, Math.floor(i * nf / MO.nTo)) * 3, o = i * 3;
+      pos[o] = F[j] + (D[o] - F[j]) * e + (MO.r[i] - .5) * m * st * 2.6;
+      pos[o + 1] = F[j + 1] + (D[o + 1] - F[j + 1]) * e;
+      pos[o + 2] = F[j + 2] + (D[o + 2] - F[j + 2]) * e;
+    }
+    G.n = MO.nTo; pAttr.needsUpdate = true;
+    if (!freeze && MO.t >= 1) { pos.set(D.subarray(0, MO.nTo * 3)); MO.on = false; finishMorph(MO.a, MO.nTo); }
+  }
+  function finishMorph(tg, nTo) {
+    VP.a = tg; G.n = nTo; G.lastA = tg; G.attr = null; G.norm.s = 0; pU.uTrail.value = 0; pAttr.needsUpdate = true;
+    inner.position.set(0, 0, 0); inner.scale.setScalar(1);
+    if (tg === 'A.4') seedA4(true); else { G.sig = sigOf(tg); G.dirty = false; }
+    G.linkDirty = true;
+    if (custom()) VP.preset = 'custom';
+    state(); core.syncUI();
+  }
+  const morphStatus = () => MO.on ? `${Math.round(MO.t * 100)}% → ${Library.get(MO.to).name}` : Library.get(keep.cur).name;
+  function genA1(out = pos, id = keep.cur) {
+    const target = Math.round(lerp(400, 12000, VP.A1.surface_density));
+    return sampleSurface(meshSrc(id), Math.min(MAX_PTS, target), VP.A1.min_radius, out);
+  }
+  function genA2(out = pos, id = keep.cur) {
+    const e = Library.get(id), img = e.kind === 'image';
+    let d = img ? e.img : null;
+    if (!d) { const g = meshSrc(id); if (!g.userData.depth) g.userData.depth = bustDepth(g); d = g.userData.depth; }
     const asp = d.aspect || d.w / d.h, W = asp >= 1 ? 2.2 : 2.2 * asp, H = asp >= 1 ? 2.2 / asp : 2.2;
     const zr = (d.depth || 1) * VP.A2.z_extrusion, cull = VP.A2.luma_culling;
     let cnt = 0; for (let i = 0; i < d.L.length; i++) if (d.L[i] > cull) cnt++;
@@ -463,10 +510,10 @@ function build(core, VP, keep, pipeline) {
     for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
       const l = d.L[y * d.w + x]; if (l <= cull) continue;
       if ((c++ % stride) || n >= MAX_PTS) continue;
-      pos[n * 3] = (x / (d.w - 1) - .5) * W; pos[n * 3 + 1] = (.5 - y / (d.h - 1)) * H - (keep.img ? 0 : .08); pos[n * 3 + 2] = (l - .5) * zr;
+      out[n * 3] = (x / (d.w - 1) - .5) * W; out[n * 3 + 1] = (.5 - y / (d.h - 1)) * H - (img ? .19 : .08); out[n * 3 + 2] = (l - .5) * zr;
       n++;
     }
-    G.n = n;
+    return n;
   }
   function resetA3() {
     G.attr = VP.A3.attractor; const A = ATTR[G.attr]; G.ap = [...A.seed]; G.head = 0; G.filled = 0;
@@ -494,9 +541,9 @@ function build(core, VP, keep, pipeline) {
     G.norm.ts = 2.1 / Math.max(.45 * ATTR[G.attr].size, mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);   // never zoom past ~2× the attractor's usual size
     if (G.norm.s === 0) { G.norm.s = G.norm.ts; G.norm.c.copy(G.norm.tc); }
   }
-  function seedA4() {
+  function seedA4(keepPos) {
     G.seed = new Float32Array(MAX_PTS * 3); G.seedN = sampleSurface(meshSrc(), 8000, .012, G.seed);
-    for (let i = 0; i < CURL_N; i++) spawn(i, rand());
+    for (let i = 0; i < CURL_N; i++) { if (keepPos) G.life[i] = lerp(1.2, 3.6, rand()) * rand(); else spawn(i, rand()); }
     G.n = CURL_N;
   }
   function spawn(i, lifePhase) {
@@ -620,15 +667,16 @@ function build(core, VP, keep, pipeline) {
     dt = a.dt; time = t;
     G.flash *= Math.exp(-dt / .12); G.seq *= Math.exp(-dt / .08); G.kick *= Math.exp(-dt / .1); G.hullFlash *= Math.exp(-dt / .25); G.visc *= Math.exp(-dt / .7);
     // generators
-    const A = VP.a, dynamic = A === 'A.3' || A === 'A.4';
+    const A = VP.a, dynamic = MO.on || A === 'A.3' || A === 'A.4';
+    if (MO.on) stepMorph(); else {
     if (A !== G.lastA) {   // generator switch: reset the per-generator state
       G.lastA = A; G.dirty = true; G.sig = ''; pU.uTrail.value = 0; G.attr = null; G.norm.s = 0;
       if (A === 'A.4') G.seed = null;
     }
     if (A === 'A.1' || A === 'A.2') {
-      const sig = A === 'A.1' ? `1:${VP.A1.surface_density}:${VP.A1.min_radius}` : `2:${VP.A2.z_extrusion}:${VP.A2.luma_culling}`;
+      const sig = sigOf(A);
       if (sig !== G.sig) { G.sig = sig; G.dirty = true; }
-      if (G.dirty && time - G.tGen > .08) { (A === 'A.1' ? genA1 : genA2)(); G.dirty = false; G.tGen = time; G.linkDirty = true; pAttr.needsUpdate = true; }
+      if (G.dirty && time - G.tGen > .08) { G.n = (A === 'A.1' ? genA1 : genA2)(); G.dirty = false; G.tGen = time; G.linkDirty = true; pAttr.needsUpdate = true; }
       inner.position.set(0, 0, 0); inner.scale.setScalar(1);
     } else if (A === 'A.3') {
       if (G.attr !== VP.A3.attractor) resetA3();
@@ -640,6 +688,7 @@ function build(core, VP, keep, pipeline) {
     } else {
       stepA4(); pAttr.needsUpdate = true; G.dirty = false;
       inner.position.set(0, 0, 0); inner.scale.setScalar(1);
+    }
     }
     if (G.linkDirty && time - G.tLink > .08 || dynamic && time - G.tLink > .25) rebuildLinks();
     else if (dynamic) { LK.sync(); LH.sync(); LM.sync(); }
@@ -673,5 +722,6 @@ function build(core, VP, keep, pipeline) {
     hud.remove();
   }
   applyOrient(); state();
-  return { update, render, resize, trig, seq, cut, applyOrient, state, sources, stats, count: () => G.n, dispose };
+  return { update, render, resize, trig, seq, cut, applyOrient, state, sources, stats, count: () => G.n, dispose,
+    morphTo, morphTarget: () => MO.on ? MO.to : keep.cur, morphStatus };
 }

@@ -6,17 +6,21 @@ import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import { rand, randi, pick, clamp, fmtK, $ } from '../util.js';
 import { NOISE, buildBust } from '../shared.js';
-import { MESH_EXT, MESH_ACCEPT, loadMeshFiles, prepareMeshGeometry } from '../loaders/meshLoader.js';
+import { MESH_EXT, MESH_ACCEPT, loadMeshFiles } from '../loaders/meshLoader.js';
+import { Library, IMG_EXT, isImage, readImage, imageSize, entryGeometry, samplePoints, sortY } from '../library.js';
 
 const MODE_NAMES = ['sculpt', 'scan', 'slice', 'mass'];
+const MN = 16000;   // morph points
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 export function createV1(core) {
   // version params (persist across hot switches) — audio, look and camera params live in core.P
   const VP = { pNum: 1500, minDist: .06, maxDist: .38, lineCap: 60000, slitStretch: .72, deform: .075, mode: -1, ptDensity: 1, contours: 1, hullPts: 80,
-    layers: { mesh: true, points: true, envelope: true, plexus: true, slit: true, slitAlways: false } };
-  const keep = { src: null, name: 'procedural bust', q: new THREE.Quaternion() };   // loaded model + orientation survive dispose()
+    plexSrc: 'orbit',
+    layers: { mesh: true, points: true, image: true, envelope: true, plexus: true, slit: true, slitAlways: false } };
+  const keep = { cur: 0, q: new THREE.Quaternion() };   // current library source + orientation survive dispose()
+  const curName = () => Library.get(keep.cur).name;
   let S = null, loading = false;
   const clampDist = k => {
     if (k === 'minDist' && VP.minDist > VP.maxDist - .02) VP.maxDist = Math.min(.9, VP.minDist + .02);
@@ -27,15 +31,16 @@ export function createV1(core) {
   const setModeName = v => { VP.mode = v === 'auto' ? -1 : MODE_NAMES.indexOf(v); if (S) S.refreshMode(); };
   const mod = {
     id: 'v1', name: 'syn_mesh_plexus', tag: 'syn_mesh', label: 'v1 :: syn_mesh_plexus',
-    params: VP, accept: MESH_EXT,
-    load: { formats: '.glb · .gltf (+.bin) · .obj · .ply · .stl', accept: MESH_ACCEPT, unit: 'vertices', defaultLabel: 'BUST' },
+    params: VP, accept: [...MESH_EXT, ...IMG_EXT],
+    load: { formats: '.glb · .gltf (+.bin) · .obj · .ply · .stl · images (png jpg webp…)', accept: MESH_ACCEPT + ',' + IMG_EXT.map(e => '.' + e).join(','), unit: 'vertices', defaultLabel: 'BUST' },
     keys: 'M render mode',
     ui: {
       layers: [
         { key: 'mesh', label: 'mesh', help: 'The sculpture surface (shading + contour lines).' },
-        { key: 'points', label: 'points', help: 'The scan points of the source vertices.' },
+        { key: 'points', label: 'points', help: 'The scan points of the source vertices (and the morph cloud during a morph).' },
+        { key: 'image', label: 'image', help: 'A dropped image shown in grayscale behind its point cloud (mod.1 :: syn_ style).' },
         { key: 'envelope', label: 'envelope', help: 'The faceted convex-hull envelope, its red tension edges and pins.' },
-        { key: 'plexus', label: 'plexus', help: 'The orbiting particles and their P / L lines.' },
+        { key: 'plexus', label: 'plexus', help: 'The plexus particles and their P / L lines (orbiting, or laid on the subject).' },
         { key: 'slit', label: 'slit-scan fx', soloSet: L => { const on = !L.slitAlways; L.slit = true; L.slitAlways = on; },
           help: 'The 2D post effect: slit-scan, spectral stretch, fracture line, block glitch. Off = the clean 3D image. SOLO = permanent full-frame slit-scan of whatever layers are visible (the slit-scan needs an image to scan).' },
         { key: 'slitAlways', label: 'slit-scan always', solo: false, help: 'Keeps the slit-scan running permanently over the whole frame instead of only during bursts — the image becomes pure slit-scan.' },
@@ -54,12 +59,14 @@ export function createV1(core) {
       ],
       algo: [
         { t: 'sub', label: 'plexus  P / L' },
+        { t: 'select', key: 'plexSrc', label: 'plexus source', options: ['orbit', 'subject'],
+          help: 'orbit = particles orbiting around and through the sculpture · subject = particles laid on the subject itself (mesh surface or image points), so the lines draw its shape, like mod.1 :: syn_ over a photo. A dropped image switches to subject.' },
         { t: 'range', key: 'pNum', label: 'pNum', min: 100, max: 3000, step: 50, dec: 0,
-          help: 'Number of particles orbiting around and through the sculpture.' },
+          help: 'Number of plexus particles (orbiting, or laid on the subject).' },
         { t: 'range', key: 'minDist', label: 'minDist', min: 0, max: .4, step: .005, dec: 3, on: () => clampDist('minDist'),
           help: 'Two particles closer than this are NOT linked (keeps tiny clumps from turning white). Impacts shrink it briefly.' },
         { t: 'range', key: 'maxDist', label: 'maxDist', min: .05, max: .9, step: .005, dec: 3, on: () => clampDist('maxDist'),
-          help: 'Two particles closer than this (and farther than minDist) are linked by a line. Larger = denser web. Impacts widen it briefly.' },
+          help: 'Two particles closer than this (and farther than minDist) are linked by a line. Larger = denser web. Impacts widen it briefly. With plexus source = subject both distances are scaled by 0.32 (the particles sit much closer).' },
         { t: 'range', key: 'lineCap', label: 'max lines', min: 0, max: 60000, step: 500, dec: 0,
           help: 'Hard cap on the number of plexus lines drawn per frame (performance / readability).' },
         { t: 'info', label: 'lNum', id: 'lNum', get: () => S ? S.lNum() : 0, help: 'Lines actually drawn this frame.' },
@@ -68,7 +75,12 @@ export function createV1(core) {
           help: 'During /seq bursts (or while holding S) the image is smeared horizontally from a vertical slit at the centre of the screen: the centre column is repeated and flows out to the edges over time. 0 = no smear, 1 = long streaks, fast flow.' },
       ],
     },
-    info: () => ({ name: keep.name, count: S ? S.count() : 0 }),
+    info: () => ({ name: curName(), count: S ? S.count() : 0 }),
+    morph: {
+      to(id) { if (S) S.morphTo(id); else keep.cur = id; core.syncUI(); },
+      target: () => S ? S.morphTarget() : keep.cur,
+      status: () => S ? S.morphStatus() : curName(),
+    },
     init() { S = build(core, VP, keep, () => loading); },
     update(t, a) { if (S) S.update(t, a); },
     render(r, target) { if (S) S.render(r, target); },
@@ -84,19 +96,25 @@ export function createV1(core) {
     cut() { if (S) S.cut(); },
     orient(axis, deg) { keep.q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], deg * Math.PI / 180)); if (S) S.applyOrient(); },
     resetOrient() { keep.q.identity(); if (S) S.applyOrient(); },
-    reset() { keep.src = null; keep.name = 'procedural bust'; keep.q.identity(); if (S) S.resetBust(); core.note('/model  procedural bust'); },
-    async onDrop(files) {   // parsing is GPU-free: it survives a switch, the mesh is applied on the next init()
+    reset() { keep.q.identity(); if (S) { S.applyOrient(); S.morphTo(0, true); } else keep.cur = 0; core.note('/model  procedural bust'); core.syncUI(); },
+    async onDrop(files) {   // parsing is GPU-free: the source joins the shared library, then a morph (or a cut) brings it in
       if (loading) return;
       loading = true;
       const t0 = performance.now();
       try {
-        const r = await loadMeshFiles(files, { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) });
-        keep.src = r.src; keep.name = r.name;
-        keep.q.setFromAxisAngle(AXES.x, -r.rot * Math.PI / 2);   // Z-up scans / CAD stand upright
-        if (S) S.rebuildModel();
-        const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
-        core.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? 'cloud' : fmtK(t) + 't'} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+        const imgs = files.filter(isImage), meshes = files.filter(f => !isImage(f));
+        let e;
+        if (meshes.length) {
+          const r = await loadMeshFiles(meshes, { note: core.note, stage: (m, s) => core.dropUI('busy', m, s) });
+          e = Library.addMesh(r);
+          const v = r.src.pos.length / 3, t = r.src.idx ? r.src.idx.length / 3 : 0;
+          core.note(`/load  ok ${fmtK(v)}v ${r.src.isPts ? 'cloud' : fmtK(t) + 't'} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+        }
+        for (const f of imgs) { e = Library.addImage(await readImage(f), f.name); core.note(`/load  image ${f.name}`); }
+        if (imgs.length) VP.plexSrc = 'subject';
         core.dropUI(null);
+        core.rebuildUI();
+        if (e) { if (S) S.morphTo(e.id, !core.P.morph.onLoad); else keep.cur = e.id; }
       } catch (err) {
         console.error(err);
         const m = String(err && err.message || err);
@@ -209,6 +227,83 @@ function build(core, VP, keep, isLoading) {
     return [new THREE.Vector3().fromBufferAttribute(a, i), new THREE.Vector3().fromBufferAttribute(b, i)];
   }
 
+  /* ── 3a'. dropped image shown in grayscale behind its cloud ─────────── */
+  const imgMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .34, blending: THREE.AdditiveBlending, depthWrite: false });
+  const imgPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), imgMat); imgPlane.visible = false; imgPlane.renderOrder = -1; inner.add(imgPlane);
+  function setImagePlane(e) {
+    if (imgMat.map) { imgMat.map.dispose(); imgMat.map = null; }
+    if (!e || e.kind !== 'image') { imgPlane.visible = false; return; }
+    const tex = new THREE.CanvasTexture(e.img.canvas); tex.colorSpace = THREE.NoColorSpace; imgMat.map = tex; imgMat.needsUpdate = true;
+    const [W, H] = imageSize(e.img); imgPlane.scale.set(W, H, 1); imgPlane.position.set(0, -.19, -.14); imgPlane.visible = true;
+  }
+
+  /* ── 3a''. MORPH: a cloud of MN points travels from the current subject to a library source ── */
+  const MG = new THREE.BufferGeometry();
+  const mA = new Float32Array(MN * 3), mB = new Float32Array(MN * 3), mD = new Float32Array(MN), mR = new Float32Array(MN);
+  for (let i = 0; i < MN; i++) mR[i] = rand();
+  const mAattr = new THREE.BufferAttribute(mA, 3), mBattr = new THREE.BufferAttribute(mB, 3), mDattr = new THREE.BufferAttribute(mD, 1);
+  MG.setAttribute('position', mAattr); MG.setAttribute('aB', mBattr); MG.setAttribute('aD', mDattr); MG.setAttribute('aR', new THREE.BufferAttribute(mR, 1));
+  MG.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 20);
+  const MW = .5;   // share of the morph time each point travels for (the rest is the sweep)
+  const morphMat = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uStretch: { value: 0 }, uPx: { value: PR }, uTime: { value: 0 } },
+    vertexShader: /* glsl */`
+      attribute vec3 aB; attribute float aD, aR; uniform float uT, uStretch, uPx, uTime; varying float vA;
+      void main(){
+        float l = clamp((uT - aD * ${(1 - MW).toFixed(2)}) / ${MW.toFixed(2)}, 0.0, 1.0), e = l * l * (3.0 - 2.0 * l), m = sin(3.14159 * l);
+        vec3 p = mix(position, aB, e);
+        float band = floor(p.y * 70.0), hb = fract(sin(band * 12.9898) * 43758.5453);
+        p.x += (aR - 0.5) * m * uStretch * (hb < 0.4 ? 3.2 : 0.25);             // thin bands drawn out into horizontal lines
+        p += vec3(sin(aR * 91.0 + uTime * 3.0), cos(aR * 53.0 + uTime * 2.3), sin(aR * 37.0 - uTime)) * m * 0.06;
+        vA = 0.22 + 0.25 * m;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = uPx * (1.0 + m * 0.5);
+      }`,
+    fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4(vec3(vA * 0.8), 1.0); }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+  });
+  const morphPts = new THREE.Points(MG, morphMat); morphPts.visible = false; morphPts.frustumCulled = false; inner.add(morphPts);
+  const MO = { on: false, t: 0, to: keep.cur, next: null, env: 0 };
+  const geoCache = new Map();   // library id → { g, isPts } built by this version (disposed with it)
+  function geoOf(id) {
+    if (id === 0) return { g: bust.g, isPts: false };
+    let r = geoCache.get(id);
+    if (!r) { r = entryGeometry(Library.get(id)); geoCache.set(id, r); }
+    return r;
+  }
+  function morphAt(i, t) {   // CPU copy of the shader path (no noise), for the plexus and for re-targeting
+    const l = clamp((t - mD[i] * (1 - MW)) / MW, 0, 1), e = l * l * (3 - 2 * l), o = i * 3;
+    return [mA[o] + (mB[o] - mA[o]) * e, mA[o + 1] + (mB[o + 1] - mA[o + 1]) * e, mA[o + 2] + (mB[o + 2] - mA[o + 2]) * e];
+  }
+  function morphTo(id, instant) {
+    if (!Library.entries.some(e => e.id === id)) id = 0;
+    if (!MO.on && id === keep.cur && !instant) return;
+    const tgt = geoOf(id);
+    if (instant || core.P.morph.time < .21) { if (MO.on) MO.on = false; finishMorph(id, tgt); return; }
+    // start points: the current morph state, or the subject on screen
+    let A;
+    if (MO.on) { A = new Float32Array(MN * 3); for (let i = 0; i < MN; i++) A.set(morphAt(i, MO.t), i * 3); }
+    else A = samplePoints(MODEL.g, MN);
+    mA.set(sortY(A, MN)); mB.set(sortY(samplePoints(tgt.g, MN), MN));
+    let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < MN; i++) { x0 = Math.min(x0, mA[i * 3]); x1 = Math.max(x1, mA[i * 3]); }
+    const dir = rand() < .5;   // sweep left → right or right → left, a little ragged
+    for (let i = 0; i < MN; i++) { const u = (mA[i * 3] - x0) / (x1 - x0 || 1); mD[i] = clamp((dir ? u : 1 - u) * .8 + rand() * .2, 0, 1); }
+    mAattr.needsUpdate = mBattr.needsUpdate = mDattr.needsUpdate = true;
+    MO.on = true; MO.t = 0; MO.to = id; keep.cur = id;
+    morphPts.visible = true;
+    core.glitch(.5 + .5 * core.P.morph.stretch);
+    core.syncUI();
+  }
+  function finishMorph(id, tgt) {
+    keep.cur = id; MO.to = id;
+    applyModel(tgt.g, tgt.isPts);
+    setImagePlane(Library.get(id).kind === 'image' ? Library.get(id) : null);
+    morphPts.visible = false; MO.on = false;
+    PL.resample();
+    core.syncUI();
+  }
+  const morphStatus = () => MO.on ? `${Math.round(MO.t * 100)}% → ${Library.get(MO.to).name}` : Library.get(keep.cur).name;
+
   /* ── 3b. Polyhedral envelope (convex hull, red tension edges) ─────── */
   const MAX_HV = 280, MAX_HE = 840, MAX_HF = 560, N_CABLE = 12;
   const RED = [1, .102, .102];
@@ -317,7 +412,10 @@ function build(core, VP, keep, isLoading) {
     cell: new Int32Array(MAX_P), sorted: new Int32Array(MAX_P),
     cnt: new Int32Array(GMAX ** 3), start: new Int32Array(GMAX ** 3 + 1), cur: new Int32Array(GMAX ** 3),
     lPos: new Float32Array(MAX_L * 6), lCol: new Float32Array(MAX_L * 6), lNum: 0,
+    base: new Float32Array(MAX_P * 3), mIdx: new Int32Array(MAX_P),
   };
+  const _m = new THREE.Vector3();
+  PL.resample = function () { samplePoints(MODEL.g, MAX_P, this.base); };   // subject mode: particles laid on the subject
   {
     const ringR = [1.25, 1.7, 2.25, 2.9], ringI = [.42, -.3, .18, -.55], ringA = [0, 1.2, 2.4, .7], ringW = [.11, -.08, .06, -.045];
     const col = new Float32Array(MAX_P * 3), size = new Float32Array(MAX_P);
@@ -361,8 +459,22 @@ function build(core, VP, keep, isLoading) {
   };
   PL.update = function (dt, t, minD, maxD, quant, qs, bright) {
     const lineCap = Math.min(MAX_L, VP.lineCap);
-    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt / .32);
+    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt / .32), onSubj = VP.plexSrc === 'subject';
+    if (onSubj) inner.updateWorldMatrix(true, false);
+    const M = inner.matrixWorld;
     for (let i = 0; i < N; i++) {
+      if (onSubj) {   // laid on the subject (or on the morph cloud mid-flight), breathing slightly
+        const k = (i * 7919) % (MO.on ? MN : MAX_P);
+        let x, y, z;
+        if (MO.on) [x, y, z] = morphAt(k, MO.t); else { x = this.base[k * 3]; y = this.base[k * 3 + 1]; z = this.base[k * 3 + 2]; }
+        const ph = this.ph[i];
+        _m.set(x + .012 * Math.sin(t * .7 + ph), y + .012 * Math.sin(t * .53 + ph * 1.7), z + .012 * Math.cos(t * .61 + ph)).applyMatrix4(M);
+        this.ox[i] *= dec; this.oy[i] *= dec; this.oz[i] *= dec;
+        let X = _m.x + this.ox[i], Y = _m.y + this.oy[i], Z = _m.z + this.oz[i];
+        if (quant > .002) { X += (Math.round(X / qs) * qs - X) * quant; Y += (Math.round(Y / qs) * qs - Y) * quant; Z += (Math.round(Z / qs) * qs - Z) * quant; }
+        p[i * 3] = X; p[i * 3 + 1] = Y; p[i * 3 + 2] = Z;
+        continue;
+      }
       const th = (this.th[i] += this.w[i] * dt), r = this.r[i];
       const lx = r * Math.cos(th), lz = r * Math.sin(th), ly = this.y0[i] + this.ay[i] * Math.sin(t * this.fy[i] + this.ph[i]);
       const y1 = ly * this.ci[i] - lz * this.si[i], z1 = ly * this.si[i] + lz * this.ci[i];
@@ -515,7 +627,7 @@ function build(core, VP, keep, isLoading) {
     camera.aspect = w / h; camera.updateProjectionMatrix();
     rtScene.setSize(W, H); rtA.setSize(W, H); rtB.setSize(W, H);
     post.u.uRes.value.set(W, H);
-    sculptPtsMat.uniforms.uPx.value = PR; PL.pointsMat.uniforms.uPx.value = PR; Hull.pts.material.size = 2.5 * PR;
+    sculptPtsMat.uniforms.uPx.value = PR; PL.pointsMat.uniforms.uPx.value = PR; morphMat.uniforms.uPx.value = PR; Hull.pts.material.size = 2.5 * PR;
   }
 
   /* ── audio → visual coupling ─────────────────────────────────────── */
@@ -550,7 +662,7 @@ function build(core, VP, keep, isLoading) {
       SU.uSliceFreq.value = pick([10, 18, 32, 64]);
     }
     fx.blockSeed = rand() * 1000; fx.pan = e.pan;
-    fx.quant = Math.max(fx.quant, Math.min(1, e.intensity * 1.25) * G);
+    fx.quant = Math.max(fx.quant, Math.min(1, Math.min(1, e.intensity * 1.25) * G));
     fx.slice = Math.max(fx.slice, e.intensity * G); SU.uSliceSeed.value = rand() * 100;
     PL.kick(e.intensity * G * .3, e.pan, false);
     Hull.shake(e.intensity * G);
@@ -563,7 +675,7 @@ function build(core, VP, keep, isLoading) {
     const old = MODEL.g;
     MODEL.g = g; MODEL.isPts = isPts; addRnd(g);
     sculpt.geometry = g; sculptPts.geometry = g; sculpt.visible = !isPts;
-    if (old !== bust.g && old !== g) old.dispose();
+    if (old !== bust.g && old !== g && ![...geoCache.values()].some(r => r.g === old)) old.dispose();
     MODEL.sampler = isPts ? null : new MeshSurfaceSampler(sculpt).build();
     sculptPtsMat.uniforms.uPtSize.value = isPts ? 1.6 : 1;
     setMode(isPts && VP.mode < 0 ? 1 : modeIdx);
@@ -572,13 +684,15 @@ function build(core, VP, keep, isLoading) {
     labels();
   }
   function labels() { core.syncUI(); }
-  function rebuildModel() {
-    if (!keep.src) return;
-    const { g, isPts } = prepareMeshGeometry(keep.src, 0);
-    applyModel(g, isPts); applyOrient();
+  function rebuildModel() {   // re-apply the current library source (after a version switch)
+    const id = Library.entries.some(e => e.id === keep.cur) ? keep.cur : 0;
+    const r = geoOf(id); keep.cur = id;
+    if (r.g !== MODEL.g) applyModel(r.g, r.isPts);
+    setImagePlane(Library.get(id).kind === 'image' ? Library.get(id) : null);
+    PL.resample(); applyOrient();
   }
   function applyOrient() { orient.quaternion.copy(keep.q); Hull.hit(.6); }
-  function resetBust() { if (MODEL.g !== bust.g) applyModel(bust.g, false); applyOrient(); }
+
   function refreshMode() { setMode(VP.mode < 0 ? modeIdx : VP.mode); }
   function rebuildHull() { Hull.build(); Hull.hit(.5); }
   function onKey(k) { if (k === 'c') camCut(true); }
@@ -597,6 +711,13 @@ function build(core, VP, keep, isLoading) {
     if (!VP.layers.slit) fx.streamEnv = 0;
     fx.slitEnv = slitT > fx.slitEnv ? slitT : fx.slitEnv * e(.09);
 
+    // morph
+    if (MO.on) {
+      MO.t += dt / Math.max(.2, core.P.morph.time);
+      if (MO.t >= 1) finishMorph(MO.to, geoOf(MO.to));
+    }
+    MO.env = MO.on ? Math.sin(Math.PI * Math.min(1, MO.t)) * core.P.morph.stretch : MO.env * e(.15);
+    morphMat.uniforms.uT.value = Math.min(1, MO.t); morphMat.uniforms.uStretch.value = core.P.morph.stretch; morphMat.uniforms.uTime.value = time;
     // sculpture
     SU.uTime.value = time; SU.uPulse.value = fx.pulse; SU.uSliceAmt.value = fx.slice; SU.uNoiseAmp.value = VP.deform * (1 + fx.pulse * .4);
     subject.rotation.y += dt * .06 * P.spin;
@@ -604,16 +725,19 @@ function build(core, VP, keep, isLoading) {
     sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
     sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
     const Ly = VP.layers;   // isolate elements
-    sculpt.visible = Ly.mesh && !MODEL.isPts;
+    sculpt.visible = Ly.mesh && !MODEL.isPts && !MO.on;
+    morphPts.visible = MO.on && Ly.points;
+    imgPlane.visible = !!imgMat.map && Ly.image && !MO.on;
     const basePts = MODEL.isPts ? Math.max(.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
     sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, .8);   // points alone: make them readable
-    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0;
+    sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0 && !MO.on;
     for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
     PL.points.visible = PL.lines.visible = Ly.plexus;
     const sc = 1 + .025 * fx.pulse; Hull.lines.scale.setScalar(sc); Hull.fill.scale.setScalar(sc); Hull.pts.scale.setScalar(sc);
 
     // plexus
-    const minD = VP.minDist * (1 - .6 * fx.distBoost), maxD = VP.maxDist * (1 + .9 * fx.distBoost);
+    const dk = VP.plexSrc === 'subject' ? .32 : 1;   // on the subject the particles are much closer together
+    const minD = VP.minDist * dk * (1 - .6 * fx.distBoost), maxD = VP.maxDist * dk * (1 + .9 * fx.distBoost);
     PL.update(dt, time, minD, maxD, fx.quant, fx.qs, .55 + .45 * fx.distBoost);
     PL.pointsMat.uniforms.uPulse.value = fx.pulse;
     Hull.update(dt);
@@ -622,9 +746,10 @@ function build(core, VP, keep, isLoading) {
   function render(renderer, target) {
     renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
 
-    const held = VP.layers.slit && (core.keys.S || VP.layers.slitAlways), slitOn = fx.slitEnv, W = post.u.uRes.value.x;
+    const held = VP.layers.slit && (core.keys.S || VP.layers.slitAlways), W = post.u.uRes.value.x;
+    const mEnv = VP.layers.slit ? MO.env : 0, slitOn = Math.max(fx.slitEnv, mEnv);
     slit.u.tScene.value = rtScene.texture; slit.u.tPrev.value = rtA.texture;
-    slit.u.uSpeed.value = (.003 + .012 * VP.slitStretch) * dt * 60;
+    slit.u.uSpeed.value = (.003 + .012 * Math.max(VP.slitStretch, mEnv)) * dt * 60;
     slit.u.uSlitW.value = Math.max(slit.u.uSpeed.value * 1.05, 1.5 / W);
     slit.u.uSrc.value = held ? 0 : fx.src; slit.u.uActive.value = slitOn > .01 ? 1 : 0;
     renderer.setRenderTarget(rtB); renderer.render(slit.s, quadCam);
@@ -634,8 +759,8 @@ function build(core, VP, keep, isLoading) {
     U.tScene.value = rtScene.texture; U.tSlit.value = rtA.texture;
     const streamOnly = fx.streamEnv > slitOn;
     U.uSlitMix.value = slitOn * (held ? 1 : .9);
-    U.uStretch.value = Math.max(slitOn * VP.slitStretch * (held ? 1 : .55 + .45 * fx.seqEnv), fx.streamEnv * VP.slitStretch * .45);
-    U.uBandDensity.value = streamOnly ? .14 : held ? .85 : fx.bandDensity;
+    U.uStretch.value = Math.max(fx.slitEnv * VP.slitStretch * (held ? 1 : .55 + .45 * fx.seqEnv), fx.streamEnv * VP.slitStretch * .45, mEnv);
+    U.uBandDensity.value = mEnv > .05 ? .55 + .4 * mEnv : streamOnly ? .14 : held ? .85 : fx.bandDensity;
     U.uPan.value = held ? 0 : fx.pan; U.uBandSeed.value = fx.bandSeed; U.uBlockSeed.value = fx.blockSeed;
     U.uFracture.value = Math.max(slitOn, fx.streamEnv * .6);
     U.uGlitch.value = VP.layers.slit ? P.glitch * Math.max(fx.seqEnv * .9, fx.pulse * .2) : 0;
@@ -644,17 +769,19 @@ function build(core, VP, keep, isLoading) {
   }
   function dispose() {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    bust.g.dispose(); MODEL.g.dispose();
+    bust.g.dispose(); MODEL.g.dispose(); for (const r of geoCache.values()) r.g.dispose(); geoCache.clear();
+    if (imgMat.map) imgMat.map.dispose();
     rtScene.dispose(); rtA.dispose(); rtB.dispose(); waveTex.dispose();
     slit.m.dispose(); post.m.dispose(); quadGeo.dispose();
   }
 
   // initial state: lock the render mode if the user locked it, re-apply a model loaded earlier
   setMode(VP.mode >= 0 ? VP.mode : 0);
-  if (keep.src) rebuildModel(); else applyOrient();
+  rebuildModel();
 
   return {
-    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, rebuildModel, resetBust, refreshMode, rebuildHull, applyOrient,
+    update, render, resize, onTrig, onSeq, onDrone, onSection, onKey, rebuildModel, refreshMode, rebuildHull, applyOrient,
+    morphTo, morphTarget: () => MO.on ? MO.to : keep.cur, morphStatus,
     count: () => MODEL.g.attributes.position.count,
     cut: () => camCut(true), lNum: () => PL.lNum, dispose,
   };
