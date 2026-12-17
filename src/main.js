@@ -1,14 +1,14 @@
 // ryo_syn — core: renderer, shared audio engine + event bus, control panel, version registry,
 // hot switching, drag & drop / URL routing, shared final pass (monochrome / inversion / strobe), loop.
 import * as THREE from 'three';
-import { $, extOf, fmtK } from './util.js';
+import { $, extOf, fmtK, clamp } from './util.js';
 import { Bus } from './bus.js';
 import { AudioEngine } from './audio.js';
 import { fullscreenPass, quadCam } from './shared.js';
 import { VERSION_FACTORIES } from './versions/index.js';
 import { Library } from './library.js';
 
-const BUILD = '3.2';
+const BUILD = '3.3';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const AUDIO_EXT = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aif', 'aiff', 'opus', 'webm'];
 const AUDIO_ACCEPT = AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*';
@@ -18,7 +18,7 @@ const P = {
   fx: { sub: { rev: 0, del: 0 }, click: { rev: 0, del: 1 }, noise: { rev: 1, del: 0 }, fm: { rev: 1, del: 0 }, air: { rev: 1, del: 0 }, smp: { rev: 1, del: 1 } },
   glitch: 1, mono: false, keepRed: true, invCh: false, strobe: !reduceMotion,          // look
   camCut: true, orbit: 1, spin: 1, rotStep: 90,                           // camera & orientation
-  morph: { time: 2.5, stretch: .75, auto: 'off', onLoad: true },          // morphing (v1 / v3)
+  morph: { time: 2.5, stretch: .75, auto: 'off', autoTarget: 'sources', onLoad: true, fx: true },   // morphing (sources, effects, scenes, versions)
 };
 const keys = { S: false };
 const engine = new AudioEngine(P);
@@ -30,10 +30,12 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, pow
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setClearColor(0x000000, 1);
 const rtOut = new THREE.WebGLRenderTarget(4, 4, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+const rtPrev = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // last frame of the version we leave
+const copyPass = fullscreenPass({ tIn: { value: null } }, `uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tIn, vUv); }`);
 // monochrome + black/white inversion that keeps the surgical red red (gray/red mixes invert like v1 always did)
 // + the global glitch (every version): torn bands, displaced / copied blocks, smeared lines, red tear, noise lines
-const final = fullscreenPass({ tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 }, uGl: { value: 0 }, uSeed: { value: 0 }, uFade: { value: 1 } }, /* glsl */`
-  uniform sampler2D tIn; uniform float uInvert,uMono,uKeepRed,uGl,uSeed,uFade; varying vec2 vUv;
+const final = fullscreenPass({ tIn: { value: null }, uInvert: { value: 0 }, uMono: { value: 0 }, uKeepRed: { value: 1 }, uGl: { value: 0 }, uSeed: { value: 0 }, uFade: { value: 1 }, tPrev: { value: null }, uX: { value: -1 }, uXS: { value: .75 } }, /* glsl */`
+  uniform sampler2D tIn, tPrev; uniform float uInvert,uMono,uKeepRed,uGl,uSeed,uFade,uX,uXS; varying vec2 vUv;
   float h11(float n){return fract(sin(n)*43758.5453123);}
   float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
   void main(){
@@ -50,6 +52,15 @@ const final = fullscreenPass({ tIn: { value: null }, uInvert: { value: 0 }, uMon
       uv=fract(uv);
     }
     vec3 col=clamp(texture2D(tIn,uv).rgb,0.0,1.0);
+    if(uX>=0.0){   // version cross-morph: band by band, the old frame slides out smeared while the new one slides in
+      float band=floor(vUv.y*110.0), hb=h11(band*3.1+7.0);
+      float w=smoothstep(hb*0.7,hb*0.7+0.3,uX), m=sin(3.14159*w);
+      vec2 pu=uv, nu=uv;
+      pu.x+=(h11(band*5.7)-0.5)*uXS*w*0.9; nu.x-=(h11(band*2.3)-0.5)*uXS*(1.0-w)*0.9;
+      if(hb<0.4){ float x0=h11(band*1.9+3.0); pu.x=mix(pu.x,x0,uXS*m*0.9); nu.x=mix(nu.x,x0,uXS*m*0.9); }   // smeared lines
+      vec3 pc=clamp(texture2D(tPrev,fract(pu)).rgb,0.0,1.0), nc=clamp(texture2D(tIn,fract(nu)).rgb,0.0,1.0);
+      col=mix(pc,nc,w)+vec3(m*0.12*step(0.92,h11(band+floor(uX*30.0))));
+    }
     if(g>0.001){
       col.r=max(col.r,texture2D(tIn,fract(uv+vec2(0.018*g*tear,0.0))).r*tear);                // red channel tear
       float ln=step(1.0-0.03*g,h11(floor(vUv.y*380.0)+uSeed*7.0));
@@ -363,17 +374,30 @@ function loadUI(v) {
 }
 /* MORPH: shared settings (P.morph), one button per library source; v1 and v3 implement v.morph */
 function morphUI(v) {
+  const sc = scenesOf(v);
   return [
-    { t: 'info', label: 'now', mid: () => v.morph.status(), help: 'The source on screen, or the morph in progress and its progress.' },
-    { t: 'sub', label: 'morph to' },
+    { t: 'info', label: 'now', mid: () => (SM.on ? `scene → ${SM.to.name} ${Math.round(SM.t * 100)}% · ` : '') + v.morph.status(), help: 'The source on screen, or the morph in progress and its progress.' },
+    { t: 'sub', label: 'effects' },
+    { t: 'buttons', wrap: true, items: v.morph.effects().map(fx => ({ ...fx })) },
+    { t: 'sub', label: 'scenes' },
+    { t: 'buttons', wrap: true, items: [
+      ...sc.map(s => ({ label: '→ ' + s.name, active: () => SM.last === s, on: () => morphScene(s),
+        help: `Morph every setting (look, audio, FX, camera and the ${v.id} settings) into scene ${s.name}.` })),
+      { label: '+ save scene', on: saveScene, help: 'Save every current setting as a new scene for this version (kept in this browser).' },
+      ...(sc.length ? [{ label: '× clear', on: () => { SCENES = SCENES.filter(s => s.ver !== v.id); saveScenes(); SM.last = null; rebuildUI(); }, help: 'Delete the scenes of this version.' }] : []),
+    ] },
+    { t: 'sub', label: 'sources' },
     { t: 'buttons', wrap: true, items: Library.entries.map(e => ({ label: '→ ' + Library.label(e), active: () => v.morph.target() === e.id,
       on: () => v.morph.to(e.id), help: `Morph the point cloud into "${e.name}". Every mesh or image you drop is added here (up to 8), for v1 and v3.` })) },
     { t: 'range', key: 'time', label: 'morph time', min: .2, max: 10, step: .1, dec: 1, unit: 's',
-      help: 'Duration of a morph. The points leave in a sweep, so each one travels for a part of this time.' },
+      help: 'Duration of a morph (sources, effects, scenes). The points leave in a sweep, so each one travels for a part of this time. Switching version cross-morphs for 0.4 × this time.' },
     { t: 'range', key: 'stretch', label: 'morph stretch', min: 0, max: 1, step: .01, dec: 2,
       help: 'How much the image is smeared horizontally during a morph: slit-scan stretch in v1, points drawn out into lines in v3. 0 = clean morph.' },
     { t: 'select', key: 'auto', label: 'auto morph', options: ['off', 'section', '4 bars', '1 bar'],
       help: 'Morph to the next source by itself: on every new music section, every 4 bars, or every bar (needs the engine running and at least 2 sources).' },
+    { t: 'select', key: 'autoTarget', label: 'auto target', options: ['sources', 'effects', 'scenes', 'all'],
+      help: 'What auto morph moves to: the next source, the next effect (render mode in v1, generator in v3), the next saved scene, or any of them at random.' },
+    { t: 'toggle', key: 'fx', label: 'morph effects', hint: 'smooth changes', help: 'ON: changing a render mode, the plexus source, a v3 generator or a link algorithm morphs over the morph time, and so do scenes. OFF: they change at once.' },
     { t: 'toggle', key: 'onLoad', label: 'morph on load', hint: 'dropped file', help: 'ON: a dropped file arrives through a morph. OFF: it replaces the subject at once.' },
   ];
 }
@@ -394,12 +418,15 @@ function rotate(axis, sign) {
   active.orient(axis, sign * P.rotStep);
   note(`/orient  ${axis.toUpperCase()}${sign < 0 ? '-' : '+'}${P.rotStep}°`);
 }
-const trans = { phase: null, t: 0, next: null, fade: 1 };
+const trans = { phase: null, t: 0, dur: 1, skip: 0 };
 function setVersion(id) {
   const v = VERSIONS[id];
   if (!v || v === active) return;
-  if (active && !trans.phase) { trans.phase = 'out'; trans.t = 0; trans.next = id; gl.env = Math.max(gl.env, .6); gl.seed = Math.random() * 100; return; }   // fade out first
-  if (trans.phase === 'out') { trans.next = id; return; }
+  if (active) {   // keep the last frame of the old version, switch at once (the frozen frame hides the build), then cross-morph
+    copyPass.u.tIn.value = rtOut.texture; renderer.setRenderTarget(rtPrev); renderer.render(copyPass.s, quadCam); renderer.setRenderTarget(null);
+    trans.phase = 'x'; trans.t = 0; trans.skip = 2; trans.dur = clamp(P.morph.time * .4, .5, 2.5);
+    gl.env = Math.max(gl.env, .5); gl.seed = Math.random() * 100;
+  }
   switchTo(v, id);
 }
 function switchTo(v, id) {
@@ -436,9 +463,68 @@ Bus.on('section', e => { OSC.msg('/sec', e); if (active && active.onSection) act
 /* auto morph: next library source, on sections or every N bars */
 let morphBar = 0;
 function autoMorph() {
-  if (!active || !active.morph || Library.entries.length < 2) return;
-  const i = Library.index(active.morph.target());
-  active.morph.to(Library.entries[(i + 1) % Library.entries.length].id);
+  if (!active || !active.morph) return;
+  const kinds = [];
+  if (/sources|all/.test(P.morph.autoTarget) && Library.entries.length > 1) kinds.push('src');
+  if (/effects|all/.test(P.morph.autoTarget) && active.morph.cycle) kinds.push('fx');
+  if (/scenes|all/.test(P.morph.autoTarget) && scenesOf(active).length > 1) kinds.push('scene');
+  const k = kinds[(Math.random() * kinds.length) | 0];
+  if (k === 'src') { const i = Library.index(active.morph.target()); active.morph.to(Library.entries[(i + 1) % Library.entries.length].id); }
+  else if (k === 'fx') active.morph.cycle();
+  else if (k === 'scene') { const sc = scenesOf(active), i = sc.indexOf(SM.last); morphScene(sc[(i + 1) % sc.length]); }
+  syncUI();
+}
+
+/* SCENES: snapshots of every setting (core + the version's own), morphed into one another.
+   Numbers glide over the morph time; on / off and choices switch at the start (render modes, plexus source
+   and v3 generators then morph by themselves). Saved in this browser. */
+const SCENE_SKIP = new Set(['master', 'rotStep', 'section', 'morph', 'layers']);
+let SCENES = [];
+try { SCENES = JSON.parse(localStorage.getItem('ryo_syn.scenes') || '[]'); } catch (e) { SCENES = []; }
+const saveScenes = () => { try { localStorage.setItem('ryo_syn.scenes', JSON.stringify(SCENES)); } catch (e) {} };
+const scenesOf = v => SCENES.filter(s => s.ver === v.id);
+function flat(o, pre = '', out = {}) {
+  for (const [k, val] of Object.entries(o)) {
+    if (!pre && SCENE_SKIP.has(k)) continue;
+    if (k === 'layers') continue;
+    if (val && typeof val === 'object' && !Array.isArray(val)) flat(val, pre + k + '.', out);
+    else if (['number', 'boolean', 'string'].includes(typeof val)) out[pre + k] = val;
+  }
+  return out;
+}
+function setPath(o, path, val) { const ks = path.split('.'); let t = o; for (let i = 0; i < ks.length - 1; i++) { t = t[ks[i]]; if (!t) return; } if (ks.at(-1) in t) t[ks.at(-1)] = val; }
+function saveScene() {
+  const n = scenesOf(active).length + 1;
+  SCENES.push({ ver: active.id, name: 'S' + n, p: flat(P), v: flat(active.params) });
+  saveScenes(); rebuildUI(); note(`/scene  saved S${n}`);
+}
+const SM = { on: false, t: 0, from: null, to: null, last: null, audio: false };
+function morphScene(sc) {
+  if (!sc || !active) return;
+  SM.from = { p: flat(P), v: flat(active.params) }; SM.to = sc; SM.last = sc; SM.t = P.morph.fx ? 0 : 1; SM.on = true;
+  SM.audio = ['bpm', 'dry', 'revWet', 'delWet', 'delTime', 'delFb', 'sampleMix'].some(k => k in sc.p && sc.p[k] !== P[k]) || Object.keys(sc.p).some(k => k.startsWith('fx.'));
+  // switches at the start: on / off, choices (the version animates its own changes)
+  for (const [tgt, src, to] of [[P, SM.from.p, sc.p], [active.params, SM.from.v, sc.v]]) for (const [k, val] of Object.entries(to)) {
+    if (typeof val === 'number' || src[k] === val || !(k in src)) continue;
+    if (tgt === active.params && active.morph && active.morph.setKey && active.morph.setKey(k, val)) continue;
+    setPath(tgt, k, val);
+  }
+  if (active.morph && active.morph.setKey) for (const [k, val] of Object.entries(sc.v)) if (typeof val === 'number' && active.morph.discrete && active.morph.discrete.includes(k) && SM.from.v[k] !== val) active.morph.setKey(k, val);
+  gl.env = Math.max(gl.env, .35 * P.morph.stretch); note(`/scene  → ${sc.name}`);
+}
+function stepScene(dt) {
+  if (!SM.on || !active) return;
+  SM.t = Math.min(1, SM.t + dt / Math.max(.2, P.morph.time));
+  const e = SM.t * SM.t * (3 - 2 * SM.t);
+  for (const [tgt, src, to] of [[P, SM.from.p, SM.to.p], [active.params, SM.from.v, SM.to.v]]) for (const [k, val] of Object.entries(to)) {
+    if (typeof val !== 'number' || typeof src[k] !== 'number' || src[k] === val) continue;
+    if (tgt === active.params && active.morph && active.morph.discrete && active.morph.discrete.includes(k)) continue;
+    if (k === 'revSize') { if (SM.t >= 1) setPath(tgt, k, val); continue; }   // a new reverb impulse per frame would be too heavy
+    setPath(tgt, k, src[k] + (val - src[k]) * e);
+  }
+  if (SM.audio) { engine.setFX(); }
+  if (active.morph && active.morph.touched) active.morph.touched();
+  if (SM.t >= 1) { SM.on = false; syncUI(); } else if ((SM.t * 60 | 0) % 4 === 0) syncUI();
 }
 
 /* engine start / stop */
@@ -563,7 +649,7 @@ function resize() {
   PR = Math.min(devicePixelRatio || 1, 2);
   const w = innerWidth, h = innerHeight, W = Math.floor(w * PR), H = Math.floor(h * PR);
   renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
-  rtOut.setSize(W, H);
+  rtOut.setSize(W, H); rtPrev.setSize(W, H);
   if (active) active.resize(w, h, W, H, PR);
 }
 addEventListener('resize', resize);
@@ -598,11 +684,9 @@ function frame(now) {
   audio.dt = dt; audio.running = engine.running;
   audio.hasWave = engine.running && engine.readWave();
   if (audio.hasWave) { let s = 0; for (const v of engine.waveL) { const x = (v - 128) / 128; s += x * x; } audio.rms = Math.sqrt(s / engine.waveL.length); } else audio.rms = 0;
-  if (trans.phase === 'out') {   // fade to black, switch in the dark (the init stall is hidden), fade back in
-    trans.t += dt;
-    if (trans.t >= .16) { switchTo(VERSIONS[trans.next], trans.next); trans.phase = 'in'; trans.t = 0; trans.skip = 2; }
-  } else if (trans.phase === 'in') { if (trans.skip > 0) trans.skip--; else { trans.t += dt; if (trans.t >= .45) trans.phase = null; } }
-  trans.fade = trans.phase === 'out' ? 1 - Math.min(1, trans.t / .16) : trans.phase === 'in' ? (trans.skip > 0 ? 0 : Math.min(1, trans.t / .45) ** 2) : 1;
+  if (trans.phase === 'x') { if (trans.skip > 0) trans.skip--; else { trans.t += dt; if (trans.t >= trans.dur) trans.phase = null; } }
+  final.u.uX.value = trans.phase === 'x' ? trans.t / trans.dur : -1; final.u.tPrev.value = rtPrev.texture; final.u.uXS.value = P.morph.stretch;
+  stepScene(dt);
   if (engine.running && P.morph.auto.includes('bar')) {
     const n = P.morph.auto === '1 bar' ? 1 : 4;
     if (engine.bar - morphBar >= n) { morphBar = engine.bar; autoMorph(); }
@@ -610,7 +694,7 @@ function frame(now) {
   if (active) { active.update(time, audio); active.render(renderer, rtOut); }
   final.u.tIn.value = rtOut.texture;
   gl.env *= Math.exp(-dt / .075);
-  final.u.uGl.value = Math.min(2, gl.env); final.u.uSeed.value = gl.seed; final.u.uFade.value = trans.fade;
+  final.u.uGl.value = Math.min(2, gl.env); final.u.uSeed.value = gl.seed; final.u.uFade.value = 1;
   final.u.uMono.value = P.mono ? 1 : 0; final.u.uKeepRed.value = P.keepRed ? 1 : 0;
   final.u.uInvert.value = (P.invCh ? 1 : 0) ^ (invFrames > 0 ? 1 : 0);
   if (invFrames > 0) invFrames--;

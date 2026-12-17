@@ -80,6 +80,16 @@ export function createV1(core) {
       to(id) { if (S) S.morphTo(id); else keep.cur = id; core.syncUI(); },
       target: () => S ? S.morphTarget() : keep.cur,
       status: () => S ? S.morphStatus() : curName(),
+      // effects the cloud can morph into: render modes and the plexus source
+      effects: () => [
+        ...MODE_NAMES.map((m, i) => ({ label: m, active: () => VP.mode === i, on: () => setModeName(m),
+          help: `Morph the render mode into "${m}" (the surface dissolves into points, the contours slide into slices…).` })),
+        { label: 'plexus ↔', active: () => VP.plexSrc === 'subject', on: () => { VP.plexSrc = VP.plexSrc === 'subject' ? 'orbit' : 'subject'; },
+          help: 'The plexus particles fly from their orbit onto the subject, or take off from it back into orbit.' },
+      ],
+      cycle() { const i = VP.mode < 0 ? 0 : VP.mode; setModeName(MODE_NAMES[(i + 1) % MODE_NAMES.length]); },
+      discrete: ['mode'],   // scenes: the render mode morphs by itself
+      setKey(k, v) { if (k === 'mode') { setModeName(v < 0 ? 'auto' : MODE_NAMES[v]); return true; } return false; },
     },
     init() { S = build(core, VP, keep, () => loading); },
     update(t, a) { if (S) S.update(t, a); },
@@ -212,14 +222,24 @@ function build(core, VP, keep, isLoading) {
   // the subject geometry currently fed to the ryo_ renderer (procedural bust or a dropped file)
   const MODEL = { g: bust.g, isPts: false, sampler: new MeshSurfaceSampler(sculpt).build() };
   let modeIdx = 0;
-  function setMode(i) {
-    modeIdx = i; const m = MODES[i];
-    sculptMat.uniforms.uSurf.value = m.surf; sculptMat.uniforms.uContour.value = m.contour; sculptMat.uniforms.uCFreq.value = m.cfreq;
-    const pts = MODEL.isPts ? Math.max(.8, m.pts) : m.pts;   // a point cloud has no surface: always show the points
-    sculptPtsMat.uniforms.uPts.value = pts; sculptPts.visible = pts > 0;
+  const CM = { ...MODES[0], k: 1, from: { ...MODES[0] }, env: 0 };   // current (interpolated) render mode
+  function setMode(i, instant) {
+    if (i === modeIdx && CM.k >= 1) return;
+    CM.from = { surf: CM.surf, contour: CM.contour, cfreq: CM.cfreq, pts: CM.pts };
+    modeIdx = i; CM.k = instant || !core.P.morph.fx ? 1 : 0;
+    if (CM.k >= 1) Object.assign(CM, MODES[i]);
     const el = document.getElementById('modeNow'); if (el) el.textContent = MODE_NAMES[i];
   }
-  setMode(0);
+  function stepMode(dt) {   // render-mode morph: surface dissolves into points, contours slide into slices…
+    if (CM.k < 1) {
+      CM.k = Math.min(1, CM.k + dt / Math.max(.2, core.P.morph.time * .6));
+      const e = CM.k * CM.k * (3 - 2 * CM.k), m = MODES[modeIdx];
+      for (const key of ['surf', 'contour', 'cfreq', 'pts']) CM[key] = CM.from[key] + (m[key] - CM.from[key]) * e;
+    }
+    CM.env = CM.k < 1 ? Math.sin(Math.PI * CM.k) * core.P.morph.stretch * .6 : 0;
+    sculptMat.uniforms.uSurf.value = CM.surf;
+  }
+  setMode(0, true);
   const _sp = new THREE.Vector3(), _sn = new THREE.Vector3();
   function sampleSurface() {   // area-weighted point + normal on the current subject
     if (MODEL.sampler) { MODEL.sampler.sample(_sp, _sn); return [_sp.clone(), _sn.clone()]; }
@@ -412,7 +432,7 @@ function build(core, VP, keep, isLoading) {
     cell: new Int32Array(MAX_P), sorted: new Int32Array(MAX_P),
     cnt: new Int32Array(GMAX ** 3), start: new Int32Array(GMAX ** 3 + 1), cur: new Int32Array(GMAX ** 3),
     lPos: new Float32Array(MAX_L * 6), lCol: new Float32Array(MAX_L * 6), lNum: 0,
-    base: new Float32Array(MAX_P * 3), mIdx: new Int32Array(MAX_P),
+    base: new Float32Array(MAX_P * 3), mIdx: new Int32Array(MAX_P), blend: VP.plexSrc === 'subject' ? 1 : 0,
   };
   const _m = new THREE.Vector3();
   PL.resample = function () { samplePoints(MODEL.g, MAX_P, this.base); };   // subject mode: particles laid on the subject
@@ -459,26 +479,30 @@ function build(core, VP, keep, isLoading) {
   };
   PL.update = function (dt, t, minD, maxD, quant, qs, bright) {
     const lineCap = Math.min(MAX_L, VP.lineCap);
-    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt / .32), onSubj = VP.plexSrc === 'subject';
+    const N = VP.pNum, p = this.pos, dec = Math.exp(-dt / .32), B = this.blend, onSubj = B > .001;
     if (onSubj) inner.updateWorldMatrix(true, false);
     const M = inner.matrixWorld;
     for (let i = 0; i < N; i++) {
-      if (onSubj) {   // laid on the subject (or on the morph cloud mid-flight), breathing slightly
+      // orbit ↔ subject: each particle leaves at its own moment (stagger), then flies along a smoothstep
+      const bl = B >= .999 ? 1 : B <= .001 ? 0 : clamp((B - this.ph[i] / 6.2832 * .5) / .5, 0, 1), be = bl * bl * (3 - 2 * bl);
+      let sx = 0, sy = 0, sz = 0;
+      if (be > 0) {   // laid on the subject (or on the morph cloud mid-flight), breathing slightly
         const k = (i * 7919) % (MO.on ? MN : MAX_P);
         let x, y, z;
         if (MO.on) [x, y, z] = morphAt(k, MO.t); else { x = this.base[k * 3]; y = this.base[k * 3 + 1]; z = this.base[k * 3 + 2]; }
         const ph = this.ph[i];
         _m.set(x + .012 * Math.sin(t * .7 + ph), y + .012 * Math.sin(t * .53 + ph * 1.7), z + .012 * Math.cos(t * .61 + ph)).applyMatrix4(M);
-        this.ox[i] *= dec; this.oy[i] *= dec; this.oz[i] *= dec;
-        let X = _m.x + this.ox[i], Y = _m.y + this.oy[i], Z = _m.z + this.oz[i];
-        if (quant > .002) { X += (Math.round(X / qs) * qs - X) * quant; Y += (Math.round(Y / qs) * qs - Y) * quant; Z += (Math.round(Z / qs) * qs - Z) * quant; }
-        p[i * 3] = X; p[i * 3 + 1] = Y; p[i * 3 + 2] = Z;
-        continue;
+        sx = _m.x; sy = _m.y; sz = _m.z;
       }
       const th = (this.th[i] += this.w[i] * dt), r = this.r[i];
-      const lx = r * Math.cos(th), lz = r * Math.sin(th), ly = this.y0[i] + this.ay[i] * Math.sin(t * this.fy[i] + this.ph[i]);
-      const y1 = ly * this.ci[i] - lz * this.si[i], z1 = ly * this.si[i] + lz * this.ci[i];
-      let X = lx * this.ca[i] + z1 * this.sa[i], Y = y1, Z = -lx * this.sa[i] + z1 * this.ca[i];
+      let X = sx, Y = sy, Z = sz;
+      if (be < 1) {
+        const lx = r * Math.cos(th), lz = r * Math.sin(th), ly = this.y0[i] + this.ay[i] * Math.sin(t * this.fy[i] + this.ph[i]);
+        const y1 = ly * this.ci[i] - lz * this.si[i], z1 = ly * this.si[i] + lz * this.ci[i];
+        const ox = lx * this.ca[i] + z1 * this.sa[i], oy = y1, oz = -lx * this.sa[i] + z1 * this.ca[i];
+        const lift = Math.sin(Math.PI * be) * .35;   // arc out a little while flying
+        X = ox + (sx - ox) * be; Y = oy + (sy - oy) * be + lift * (this.ph[i] > 3.14 ? 1 : -1) * .5; Z = oz + (sz - oz) * be + lift;
+      }
       this.ox[i] *= dec; this.oy[i] *= dec; this.oz[i] *= dec;
       X += this.ox[i]; Y += this.oy[i]; Z += this.oz[i];
       if (quant > .002) { X += (Math.round(X / qs) * qs - X) * quant; Y += (Math.round(Y / qs) * qs - Y) * quant; Z += (Math.round(Z / qs) * qs - Z) * quant; }
@@ -540,7 +564,7 @@ function build(core, VP, keep, isLoading) {
     let p; do p = pick(PRESETS); while (p === CAM.pre);
     CAM.pre = p; CAM.th = rand() * Math.PI * 2; CAM.spd = (.03 + rand() * .07) * (rand() < .5 ? -1 : 1); CAM.tCut = time;
     camera.fov = p.fov; camera.updateProjectionMatrix();
-    setMode(VP.mode >= 0 ? VP.mode : rand() < .5 ? modeIdx : randi(0, MODES.length - 1));
+    setMode(VP.mode >= 0 ? VP.mode : rand() < .5 ? modeIdx : randi(0, MODES.length - 1), true);   // a cut is a hard edit
   }
   function updateCam(dt) {
     const p = CAM.pre; CAM.th += CAM.spd * dt * P.orbit;
@@ -678,7 +702,7 @@ function build(core, VP, keep, isLoading) {
     if (old !== bust.g && old !== g && ![...geoCache.values()].some(r => r.g === old)) old.dispose();
     MODEL.sampler = isPts ? null : new MeshSurfaceSampler(sculpt).build();
     sculptPtsMat.uniforms.uPtSize.value = isPts ? 1.6 : 1;
-    setMode(isPts && VP.mode < 0 ? 1 : modeIdx);
+    setMode(isPts && VP.mode < 0 ? 1 : modeIdx, true);
     Hull.build(); Hull.hit(1);
     if (P.strobe) core.strobe(1);
     labels();
@@ -721,14 +745,15 @@ function build(core, VP, keep, isLoading) {
     // sculpture
     SU.uTime.value = time; SU.uPulse.value = fx.pulse; SU.uSliceAmt.value = fx.slice; SU.uNoiseAmp.value = VP.deform * (1 + fx.pulse * .4);
     subject.rotation.y += dt * .06 * P.spin;
-    sculptMat.uniforms.uCFreq.value = MODES[modeIdx].cfreq * VP.contours;
-    sculptMat.uniforms.uContour.value = VP.contours > 0 ? MODES[modeIdx].contour : 0;
+    stepMode(dt);
+    sculptMat.uniforms.uCFreq.value = CM.cfreq * VP.contours;
+    sculptMat.uniforms.uContour.value = VP.contours > 0 ? CM.contour : 0;
     sculptPtsMat.uniforms.uDensity.value = VP.ptDensity;
     const Ly = VP.layers;   // isolate elements
     sculpt.visible = Ly.mesh && !MODEL.isPts && !MO.on;
     morphPts.visible = MO.on && Ly.points;
     imgPlane.visible = !!imgMat.map && Ly.image && !MO.on;
-    const basePts = MODEL.isPts ? Math.max(.8, MODES[modeIdx].pts) : MODES[modeIdx].pts;
+    const basePts = MODEL.isPts ? Math.max(.8, CM.pts) : CM.pts;   // a point cloud has no surface: always show the points
     sculptPtsMat.uniforms.uPts.value = Ly.mesh ? basePts : Math.max(basePts, .8);   // points alone: make them readable
     sculptPts.visible = Ly.points && sculptPtsMat.uniforms.uPts.value > 0 && !MO.on;
     for (const o of [Hull.fill, Hull.lines, Hull.pts, Hull.cab]) o.visible = Ly.envelope;
@@ -736,7 +761,9 @@ function build(core, VP, keep, isLoading) {
     const sc = 1 + .025 * fx.pulse; Hull.lines.scale.setScalar(sc); Hull.fill.scale.setScalar(sc); Hull.pts.scale.setScalar(sc);
 
     // plexus
-    const dk = VP.plexSrc === 'subject' ? .32 : 1;   // on the subject the particles are much closer together
+    const fxT = core.P.morph.fx ? Math.max(.2, core.P.morph.time) : 0;   // effect transitions follow the morph time
+    PL.blend = fxT ? PL.blend + clamp((VP.plexSrc === 'subject' ? 1 : 0) - PL.blend, -dt / fxT, dt / fxT) : (VP.plexSrc === 'subject' ? 1 : 0);
+    const dk = 1 - .68 * PL.blend;   // on the subject the particles are much closer together
     const minD = VP.minDist * dk * (1 - .6 * fx.distBoost), maxD = VP.maxDist * dk * (1 + .9 * fx.distBoost);
     PL.update(dt, time, minD, maxD, fx.quant, fx.qs, .55 + .45 * fx.distBoost);
     PL.pointsMat.uniforms.uPulse.value = fx.pulse;
@@ -747,7 +774,7 @@ function build(core, VP, keep, isLoading) {
     renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
 
     const held = VP.layers.slit && (core.keys.S || VP.layers.slitAlways), W = post.u.uRes.value.x;
-    const mEnv = VP.layers.slit ? MO.env : 0, slitOn = Math.max(fx.slitEnv, mEnv);
+    const mEnv = VP.layers.slit ? Math.max(MO.env, CM.env) : 0, slitOn = Math.max(fx.slitEnv, mEnv);
     slit.u.tScene.value = rtScene.texture; slit.u.tPrev.value = rtA.texture;
     slit.u.uSpeed.value = (.003 + .012 * Math.max(VP.slitStretch, mEnv)) * dt * 60;
     slit.u.uSlitW.value = Math.max(slit.u.uSpeed.value * 1.05, 1.5 / W);
@@ -776,7 +803,7 @@ function build(core, VP, keep, isLoading) {
   }
 
   // initial state: lock the render mode if the user locked it, re-apply a model loaded earlier
-  setMode(VP.mode >= 0 ? VP.mode : 0);
+  setMode(VP.mode >= 0 ? VP.mode : 0, true);
   rebuildModel();
 
   return {

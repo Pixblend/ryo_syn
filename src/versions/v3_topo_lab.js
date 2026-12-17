@@ -57,6 +57,8 @@ export function createV3(core) {
   const custom = () => { const p = PRESETS[VP.preset]; return !p || p.a !== VP.a || Object.keys(B_LINK).some(k => !!p.b[k] !== !!VP.b[k]); };
   const touch = () => { if (custom()) VP.preset = 'custom'; if (S) S.state(); core.syncUI(); };
   const dimA = id => () => VP.a !== id;
+  // switch generator: through a morph when effect morphs are on, else at once
+  const genTo = (a, force) => { if (S && core.P.morph.fx && (force || a !== VP.a)) S.genMorph(a); else VP.a = a; };
   const dimB = k => () => !VP.b[k];
   const R = (obj, key, label, min, max, step, dec, help, dim) => ({ t: 'range', obj, key, label, min, max, step, dec, help, dim, on: touch });
   const srcName = () => VP.a === 'A.3' ? VP.A3.attractor : (VP.a === 'A.2' && Library.get(keep.cur).kind !== 'image' ? 'depth render of ' : '') + Library.get(keep.cur).name;
@@ -78,7 +80,7 @@ export function createV3(core) {
       ],
       source: [
         { t: 'select', label: 'PRESET_MODE', options: [...Object.keys(PRESETS)], get: () => VP.preset,
-          set: v => { const p = PRESETS[v]; VP.preset = v; VP.a = p.a; Object.assign(VP.b, p.b); if (S) S.state(); },
+          set: v => { const p = PRESETS[v]; VP.preset = v; Object.assign(VP.b, p.b); genTo(p.a); if (S) S.state(); },
           help: 'Quick pipelines. LiDAR_Surface = A.1 surface sampling + B.1 KNN + B.2 hull (galt-like envelope) · Depth_Scan = A.2 depth-map projection + B.3 minimum spanning tree (syn_-like) · Curl_Advection = A.4 curl-noise flow + B.1 plexus links. Editing A or B by hand turns the preset into "custom".' },
         { t: 'info', label: 'status', mid: () => VP.preset === 'custom' ? 'custom pipeline' : VP.preset, get: () => 'LIVE',
           help: 'The preset in use, or "custom" once A or B was edited by hand.' },
@@ -87,14 +89,14 @@ export function createV3(core) {
       ],
       algo: [
         { t: 'sub', label: 'A :: POINT_GEN' },
-        { t: 'select', label: 'generator', options: Object.keys(A_GEN), get: () => VP.a, set: v => { VP.a = v; touch(); },
+        { t: 'select', label: 'generator', options: Object.keys(A_GEN), get: () => VP.a, set: v => { genTo(v); touch(); },
           help: 'Where the points come from. A.1 surface sampling (mesh / Poisson disk) · A.2 depth-map displacement (RGB-D) · A.3 strange attractors (Lorenz / Halvorsen / Thomas) · A.4 vector fields (curl noise advection). Drop a mesh for A.1 / A.4, an image for A.2.' },
         { t: 'info', label: '', mid: () => A_GEN[VP.a].desc + ' — ' + srcName() },
         R(VP.A1, 'surface_density', 'A.1 i surface_density', 0, 1, .01, 2, 'How many samples are thrown on the surface (400 → 12k). The min radius can cap it: when the surface is full, no more points fit.', dimA('A.1')),
         R(VP.A1, 'min_radius', 'A.1 ii min_radius', .005, .2, .005, 3, 'Poisson-disk minimum distance between two samples (the model is ~2 units tall). Bigger = sparser, more even blue-noise spacing.', dimA('A.1')),
         R(VP.A2, 'z_extrusion', 'A.2 i z_extrusion', 0, 2, .01, 2, 'How far the depth / luma pushes points towards the camera. 0 = flat scan, 1 ≈ true depth of the bust.', dimA('A.2')),
         R(VP.A2, 'luma_culling', 'A.2 ii luma_culling', 0, 1, .01, 2, 'Pixels darker than this are dropped from the projection (the background goes first).', dimA('A.2')),
-        { t: 'select', label: 'A.3 attractor', options: ['Lorenz', 'Halvorsen', 'Thomas'], get: () => VP.A3.attractor, set: v => { VP.A3.attractor = v; touch(); }, dim: dimA('A.3'),
+        { t: 'select', label: 'A.3 attractor', options: ['Lorenz', 'Halvorsen', 'Thomas'], get: () => VP.A3.attractor, set: v => { VP.A3.attractor = v; if (VP.a === 'A.3') genTo('A.3', true); touch(); }, dim: dimA('A.3'),
           help: 'Which chaotic system is integrated (RK4). /trig kicks the trajectory off its orbit.' },
         R(VP.A3, 'sigma_rho', 'A.3 i sigma_rho', 1, 40, .1, 1, 'Main coefficient. Lorenz: σ (ρ = 28, β = 8/3). Halvorsen: a = 0.14 × value (1–3). Thomas: b = 0.0208 × value (0.05–0.33; above ~0.21 the chaos dies into a cycle).', dimA('A.3')),
         R(VP.A3, 'dt_step', 'A.3 ii dt_step', .001, .03, .001, 3, 'Integration time step: bigger = faster, coarser trajectory.', dimA('A.3')),
@@ -118,6 +120,20 @@ export function createV3(core) {
       to(id) { if (S) S.morphTo(id); else keep.cur = id; core.syncUI(); },
       target: () => S ? S.morphTarget() : keep.cur,
       status: () => S ? S.morphStatus() : Library.get(keep.cur).name,
+      effects: () => [
+        ...Object.keys(A_GEN).map(a => ({ label: a + ' ' + A_GEN[a].name.split('_')[0].toLowerCase(), active: () => VP.a === a, on: () => { genTo(a); touch(); },
+          help: `Morph the cloud into generator ${a} (${A_GEN[a].desc}); the links follow.` })),
+        ...Object.keys(PRESETS).map(k => ({ label: k.replace('_', ' ').toLowerCase(), active: () => VP.preset === k,
+          on: () => { const p = PRESETS[k]; VP.preset = k; Object.assign(VP.b, p.b); genTo(p.a); touch(); VP.preset = k; },
+          help: `Morph into the ${k} pipeline: generator and links together.` })),
+      ],
+      cycle() { const k = Object.keys(A_GEN), a = k[(k.indexOf(VP.a) + 1) % k.length]; genTo(a); touch(); },
+      setKey(k, v) {   // scenes: generator and attractor changes go through the morph
+        if (k === 'a') { genTo(v); return true; }
+        if (k === 'A3.attractor') { VP.A3.attractor = v; if (VP.a === 'A.3') genTo('A.3', true); return true; }
+        return false;
+      },
+      touched() { if (S) S.state(); },
     },
     init() { S = build(core, VP, keep, pipeline, custom); },
     update(t, a) { if (S) S.update(t, a); },
@@ -447,10 +463,22 @@ function build(core, VP, keep, pipeline, custom) {
   const MO = { on: false, t: 0, to: 0, a: 'A.1', nFrom: 0, nTo: 0, from: new Float32Array(MAX_PTS * 3), dst: new Float32Array(MAX_PTS * 3), d: new Float32Array(MAX_PTS), r: new Float32Array(MAX_PTS) };
   for (let i = 0; i < MAX_PTS; i++) MO.r[i] = rand();
   const MW = .5;
-  function morphTo(id, instant) {
+  const A3S = { raw: new Float32Array(MAX_PTS * 3), n: 0 };
+  function snapA3(out) {   // a full trail of the attractor, normalised into the box (the morph target)
+    resetA3();
+    const A = ATTR[G.attr], c = A.k(VP.A3.sigma_rho), h = VP.A3.dt_step * A.dt, T = Math.min(MAX_PTS, VP.A3.trail_length | 0);
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < T; i++) { rk4(A, c, G.ap, h); for (let k = 0; k < 3; k++) { const v = G.ap[k]; A3S.raw[i * 3 + k] = v; if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v; } }
+    G.norm.tc.set((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
+    G.norm.ts = 2.1 / Math.max(.45 * A.size, mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
+    for (let i = 0; i < T; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = (A3S.raw[i * 3 + k] - G.norm.tc.getComponent(k)) * G.norm.ts;
+    A3S.n = T; return T;
+  }
+  const genMorph = a => morphTo(keep.cur, false, a);
+  function morphTo(id, instant, gen) {
     if (!Library.entries.some(e => e.id === id)) id = 0;
     const e = Library.get(id);
-    const tg = e.kind === 'image' ? 'A.2' : VP.a === 'A.3' ? 'A.1' : VP.a;   // the generator that will run on the target
+    const tg = gen || (e.kind === 'image' ? 'A.2' : VP.a === 'A.3' ? 'A.1' : VP.a);   // the generator that will run on the target
     // start: the cloud on screen, in normalised space
     let n = G.n;
     if (MO.on) { stepMorph(true); n = MO.nTo; }
@@ -460,11 +488,11 @@ function build(core, VP, keep, pipeline, custom) {
     keep.cur = id;
     const prevA = VP.a; VP.a = tg;
     const tmp = new Float32Array(MAX_PTS * 3);
-    const nTo = tg === 'A.1' ? genA1(tmp, id) : tg === 'A.2' ? genA2(tmp, id) : sampleSurface(meshSrc(id), CURL_N, .012, tmp);
+    const nTo = tg === 'A.1' ? genA1(tmp, id) : tg === 'A.2' ? genA2(tmp, id) : tg === 'A.3' ? snapA3(tmp) : sampleSurface(meshSrc(id), CURL_N, .012, tmp);
     if (custom()) VP.preset = 'custom';
-    if (instant || core.P.morph.time < .21 || n < 2) { MO.on = false; pos.set(tmp.subarray(0, nTo * 3)); finishMorph(tg, nTo, prevA); return; }
+    if (instant || core.P.morph.time < .21 || n < 2) { MO.on = false; pos.set(tmp.subarray(0, nTo * 3)); finishMorph(tg, nTo); return; }
     MO.from.set(sortY(from, n)); MO.nFrom = n;
-    MO.dst.set(sortY(tmp, nTo)); MO.nTo = nTo;
+    MO.dst.set(tg === 'A.3' ? tmp.subarray(0, nTo * 3) : sortY(tmp, nTo)); MO.nTo = nTo;   // the trail keeps its order (it is a curve)
     let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < nTo; i++) { x0 = Math.min(x0, MO.dst[i * 3]); x1 = Math.max(x1, MO.dst[i * 3]); }
     const dir = rand() < .5;
     for (let i = 0; i < nTo; i++) { const u = (MO.dst[i * 3] - x0) / (x1 - x0 || 1); MO.d[i] = clamp((dir ? u : 1 - u) * .8 + rand() * .2, 0, 1); }
@@ -485,16 +513,23 @@ function build(core, VP, keep, pipeline, custom) {
     }
     G.n = MO.nTo; pAttr.needsUpdate = true;
     if (!freeze && MO.t >= 1) { pos.set(D.subarray(0, MO.nTo * 3)); MO.on = false; finishMorph(MO.a, MO.nTo); }
+    G.flash = Math.max(G.flash, .15 * Math.sin(Math.PI * MO.t));
   }
   function finishMorph(tg, nTo) {
-    VP.a = tg; G.n = nTo; G.lastA = tg; G.attr = null; G.norm.s = 0; pU.uTrail.value = 0; pAttr.needsUpdate = true;
+    VP.a = tg; G.n = nTo; G.lastA = tg; pU.uTrail.value = 0; pAttr.needsUpdate = true;
     inner.position.set(0, 0, 0); inner.scale.setScalar(1);
-    if (tg === 'A.4') seedA4(true); else { G.sig = sigOf(tg); G.dirty = false; }
+    if (tg === 'A.3') {   // carry on integrating from the end of the snapshot trail, in raw coordinates
+      pos.set(A3S.raw.subarray(0, A3S.n * 3)); G.n = G.filled = A3S.n; G.head = 0;
+      G.norm.s = G.norm.ts; G.norm.c.copy(G.norm.tc);
+      inner.scale.setScalar(G.norm.s); inner.position.copy(G.norm.c).multiplyScalar(-G.norm.s);
+      pU.uTrail.value = 1; pU.uHead.value = 0; pU.uCnt.value = A3S.n;
+    } else { G.attr = null; G.norm.s = 0; }
+    if (tg === 'A.4') seedA4(true); else if (tg !== 'A.3') { G.sig = sigOf(tg); G.dirty = false; }
     G.linkDirty = true;
     if (custom()) VP.preset = 'custom';
     state(); core.syncUI();
   }
-  const morphStatus = () => MO.on ? `${Math.round(MO.t * 100)}% → ${Library.get(MO.to).name}` : Library.get(keep.cur).name;
+  const morphStatus = () => MO.on ? `${Math.round(MO.t * 100)}% → ${MO.a} ${A_GEN[MO.a].name} · ${Library.get(MO.to).name}` : `${VP.a} · ${Library.get(keep.cur).name}`;
   function genA1(out = pos, id = keep.cur) {
     const target = Math.round(lerp(400, 12000, VP.A1.surface_density));
     return sampleSurface(meshSrc(id), Math.min(MAX_PTS, target), VP.A1.min_radius, out);
@@ -568,7 +603,7 @@ function build(core, VP, keep, pipeline, custom) {
   const stat = { knn: 0, hull: 0, red: 0, mst: 0, roots: 0 };
   function rebuildLinks() {
     const t0 = performance.now();
-    LK.n = LH.n = LM.n = 0; stat.knn = stat.hull = stat.red = stat.mst = stat.roots = 0;
+    if (VP.b.knn) { LK.n = 0; stat.knn = 0; } if (VP.b.hull) { LH.n = 0; stat.hull = stat.red = 0; } if (VP.b.mst) { LM.n = 0; stat.mst = stat.roots = 0; }   // a switched-off layer keeps its last links while it fades out
     const n = Math.min(G.n, LINK_PTS), stride = G.n / Math.max(1, n);
     for (let i = 0; i < n; i++) { const s = Math.min(G.n - 1, Math.floor(i * stride)); lIdx[i] = s; lp[i * 3] = pos[s * 3]; lp[i * 3 + 1] = pos[s * 3 + 1]; lp[i * 3 + 2] = pos[s * 3 + 2]; }
     if (n >= 4 && (VP.b.knn || VP.b.hull || VP.b.mst)) {
@@ -704,7 +739,12 @@ function build(core, VP, keep, pipeline, custom) {
     const Ly = VP.layers;
     grid.visible = axes.visible = box.visible = Ly.grid;
     pts.visible = Ly.points;
-    LK.mesh.visible = Ly.knn && VP.b.knn; LH.mesh.visible = Ly.hull && VP.b.hull; LM.mesh.visible = Ly.mst && VP.b.mst;
+    const ft = core.P.morph.fx ? Math.max(.2, core.P.morph.time * .5) : 0;
+    for (const [L, k, base] of [[LK, 'knn', .26], [LH, 'hull', .5], [LM, 'mst', .55]]) {   // links fade in / out
+      const tgt = VP.b[k] ? 1 : 0; L.f = L.f == null ? tgt : ft ? L.f + clamp(tgt - L.f, -dt / ft, dt / ft) : tgt;
+      if (!tgt && L.f <= 0) L.n = 0;
+      L.U.uAlpha.value = base * L.f; L.mesh.visible = Ly[k] && L.f > .005;
+    }
     hud.style.display = Ly.hud ? '' : 'none';
     hud.style.opacity = .55 + .45 * Math.min(1, G.flash * 1.5);
     hud.classList.toggle('flash', G.flash > .5);
@@ -723,5 +763,5 @@ function build(core, VP, keep, pipeline, custom) {
   }
   applyOrient(); state();
   return { update, render, resize, trig, seq, cut, applyOrient, state, sources, stats, count: () => G.n, dispose,
-    morphTo, morphTarget: () => MO.on ? MO.to : keep.cur, morphStatus };
+    morphTo, genMorph, morphTarget: () => MO.on ? MO.to : keep.cur, morphStatus };
 }
